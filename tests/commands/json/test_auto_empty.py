@@ -6,7 +6,12 @@ from typing import Any
 
 import pytest
 
-from deebot_client.commands.json.auto_empty import GetAutoEmpty, SetAutoEmpty
+from deebot_client.commands import StationAction
+from deebot_client.commands.json.auto_empty import (
+    AutoEmptyStationAction,
+    GetAutoEmpty,
+    SetAutoEmpty,
+)
 from deebot_client.events.auto_empty import AutoEmptyEvent, Frequency
 from tests.helpers import (
     get_request_json,
@@ -42,6 +47,11 @@ from . import assert_command, assert_execute_command
         (
             {"enable": 1, "frequency": "smart"},
             AutoEmptyEvent(True, Frequency.SMART),
+        ),
+        (
+            # DEEBOT N8 PRO (snxbvc) includes the station status
+            {"status": 0, "enable": 1, "frequency": "auto"},
+            AutoEmptyEvent(True, Frequency.AUTO),
         ),
     ],
 )
@@ -119,3 +129,19 @@ async def test_SetAutoEmpty(
     """Test SetAutoEmpty."""
     command = SetAutoEmpty(enabled, frequency)
     await assert_execute_command(command, args)
+
+
+async def test_AutoEmptyStationAction() -> None:
+    """Test AutoEmptyStationAction."""
+    command = AutoEmptyStationAction(StationAction.EMPTY_DUSTBIN)
+    await assert_execute_command(command, {"act": "start"})
+
+
+@pytest.mark.parametrize(
+    "action",
+    [StationAction.DRY_MOP, StationAction.CLEAN_BASE, StationAction.WASH_MOP],
+)
+def test_AutoEmptyStationAction_unsupported(action: StationAction) -> None:
+    """Test AutoEmptyStationAction with unsupported actions."""
+    with pytest.raises(ValueError, match="is not supported"):
+        AutoEmptyStationAction(action)
