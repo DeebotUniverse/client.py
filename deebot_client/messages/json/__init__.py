@@ -12,7 +12,11 @@ from .battery import OnBattery
 from .border_spin import OnBorderSpin
 from .display import OnDisplayStats
 from .gps_position import OnGpsPos
-from .map import OnCachedMapInfo, OnMajorMap, OnMapInfoV2, OnMapSetV2
+from .map import OnCachedMapInfo, OnMajorMap, OnMapInfo, OnMapInfoV2, OnMapSetV2
+from .map.ai_map import OnAIMapV2
+from .map.furniture import OnFurnitureInfoUpdate, OnFurnitureInfoV2
+from .map.points import OnMapPoint
+from .map.realtime_areas import OnRealtimeAreas
 from .ota import OnOta
 from .schedule import OnNextSchedule, OnSchedule
 from .station_state import OnStationState
@@ -48,9 +52,15 @@ _MESSAGES: list[type[Message]] = [
 
     OnCachedMapInfo,
     OnMajorMap,
+    OnMapInfo,
     OnMapInfoV2,
     OnMapSetV2,
 
+    OnAIMapV2,
+    OnFurnitureInfoV2,
+    OnMapPoint,
+    OnFurnitureInfoUpdate,
+    OnRealtimeAreas,
     OnOta,
     OnSchedule,
     OnNextSchedule,

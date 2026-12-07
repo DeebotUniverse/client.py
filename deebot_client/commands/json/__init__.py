@@ -45,15 +45,23 @@ from .life_span import GetLifeSpan, ResetLifeSpan
 from .map import (
     GetCachedMapInfo,
     GetMajorMap,
+    GetMapInfo,
     GetMapInfoV2,
     GetMapSet,
     GetMapSetV2,
     GetMapSubSet,
     GetMapTrace,
     GetMinorMap,
+    MapInfoPing,
     SetMajorMap,
 )
+from .map.ai_map import GetAIMapV2
+from .map.cached_map_info import SetCachedMapInfo
 from .map.edit import SetMapOutline, SetMapSetV2
+from .map.furniture import GetFurnitureInfoV2, SetFurnitureInfoV2
+from .map.points import GetMapPoint, SetMapPoint
+from .map.realtime_areas import GetRealtimeAreas
+from .map.robot_state import GetRobotState
 from .mop_auto_wash_frequency import GetMopAutoWashFrequency, SetMopAutoWashFrequency
 from .mop_expand import GetMopExpand, SetMopExpand
 from .move import Move
@@ -62,7 +70,7 @@ from .multimap_state import GetMultimapState, SetMultimapState
 from .network import GetNetInfo, GetNetInfoLegacy
 from .ota import GetOta, SetOta
 from .play_sound import PlaySound
-from .pos import GetPos
+from .pos import GetMopPos, GetPos
 from .quick_command import GetQuickCommand, SetQuickCommand
 from .relocation import SetRelocationState
 from .safe_protect import GetSafeProtect, SetSafeProtect
@@ -252,7 +260,9 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     GetCachedMapInfo,
     GetMajorMap,
+    GetMapInfo,
     GetMapInfoV2,
+    MapInfoPing,
     GetMapSet,
     GetMapSetV2,
     GetMapSubSet,
@@ -260,7 +270,13 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetMinorMap,
     SetMajorMap,
     SetMapSetV2,
+    SetCachedMapInfo,
     SetMapOutline,
+    GetRealtimeAreas,
+    GetFurnitureInfoV2,
+    GetMapPoint,
+    SetMapPoint,
+    SetFurnitureInfoV2,
 
     GetMopAutoWashFrequency,
     SetMopAutoWashFrequency,
@@ -282,6 +298,9 @@ _COMMANDS: list[type[JsonCommand]] = [
     PlaySound,
 
     GetPos,
+    GetMopPos,
+    GetRobotState,
+    GetAIMapV2,
 
     GetQuickCommand,
     SetQuickCommand,

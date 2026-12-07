@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events import Position, PositionsEvent
-from deebot_client.message import HandlingResult, MessageBodyDataDict
+from deebot_client.events import CachedMapInfoEvent, Position, PositionsEvent
+from deebot_client.events.map import MopPositionEvent
+from deebot_client.message import HandlingResult, HandlingState, MessageBodyDataDict
 from deebot_client.rs.map import PositionType
 
-from .common import JsonCommandWithMessageHandling
+from .common import JsonCommandWithMessageHandling, JsonGetCommand
 
 if TYPE_CHECKING:
+    from deebot_client.authentication import Authenticator
     from deebot_client.event_bus import EventBus
+    from deebot_client.models import ApiDeviceInfo
 
 
 class GetPos(JsonCommandWithMessageHandling, MessageBodyDataDict):
@@ -56,3 +59,35 @@ class GetPos(JsonCommandWithMessageHandling, MessageBodyDataDict):
             return HandlingResult.success()
 
         return HandlingResult.analyse()
+
+
+class GetPosV2(GetPos):
+    """Read position for the active map."""
+
+    NAME = "getPos_V2"
+
+    async def _execute(
+        self,
+        authenticator: Authenticator,
+        device_info: ApiDeviceInfo,
+        event_bus: EventBus,
+    ) -> tuple[HandlingResult, dict[str, Any]]:
+        cached = event_bus.get_last_event(CachedMapInfoEvent)
+        active = [entry.id for entry in cached.maps if entry.using] if cached else []
+        if len(active) != 1:
+            return HandlingResult(HandlingState.FAILED), {}
+        self._args = {"type": ["chargePos", "deebotPos"], "mid": active[0]}
+        return await super()._execute(authenticator, device_info, event_bus)
+
+
+class GetMopPos(JsonGetCommand):
+    """Read the native mop outline."""
+
+    NAME = "getMopPos"
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        event_bus.notify(MopPositionEvent(data["mid"], data["value"]))
+        return HandlingResult.success()

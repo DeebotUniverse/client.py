@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events.map import MajorMapEvent, MapInfoEvent, MapSetType
+from deebot_client.events.map import (
+    MajorMapEvent,
+    MapFeatureType,
+    MapGridEvent,
+    MapInfoEvent,
+    MapSetType,
+    WifiSignalGridEvent,
+)
+from deebot_client.map import decode_wifi_signal_data
 from deebot_client.message import HandlingResult, HandlingState, MessageBodyDataDict
 
 from .cached_map_info import OnCachedMapInfo
@@ -33,6 +41,18 @@ class OnMapSetV2(MessageBodyDataDict):
 
         :return: A message response
         """
+        if (
+            data.get("mid")
+            and data["type"] in tuple(MapFeatureType)
+            and (map_cap := event_bus.capabilities.map)
+            and map_cap.features
+        ):
+            return HandlingResult(
+                HandlingState.SUCCESS,
+                requested_commands=[
+                    map_cap.features.execute(data["mid"], MapFeatureType(data["type"]))
+                ],
+            )
         # check if type is know and mid us given
         if not MapSetType.has_value(data["type"]) or not data.get("mid"):
             return HandlingResult.analyse()
@@ -90,4 +110,32 @@ class OnMapInfoV2(MessageBodyDataDict):
 
         event_bus.notify(MapInfoEvent(map_id=data["mid"], info=data["info"]))
 
+        return HandlingResult.success()
+
+
+class OnMapInfo(MessageBodyDataDict):
+    """Receive provisional occupancy or supported native Wi-Fi coverage."""
+
+    NAME = "onMapInfo"
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        if data.get("type") == "st":
+            capability = event_bus.capabilities.map
+            map_id = data.get("mid")
+            if (
+                capability is not None
+                and capability.wifi_signal_grid is not None
+                and isinstance(map_id, str)
+                and map_id
+                and (grid := decode_wifi_signal_data(data, map_id)) is not None
+            ):
+                event_bus.notify(WifiSignalGridEvent(grid))
+                return HandlingResult.success()
+            return HandlingResult.analyse()
+        if data.get("type") != "ol" or not isinstance(data.get("value"), str):
+            return HandlingResult.analyse()
+        event_bus.notify(MapGridEvent(data))
         return HandlingResult.success()
