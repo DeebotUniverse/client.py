@@ -6,8 +6,15 @@ from typing import Any
 import pytest
 
 from deebot_client.commands.json import GetCleanLogs
-from deebot_client.events import CleanJobStatus, CleanLogEntry, CleanLogEvent
+from deebot_client.commands.json.clean_logs import GetCleanRecord
+from deebot_client.events import (
+    CleanJobStatus,
+    CleanLogEntry,
+    CleanLogEvent,
+    CleanRecordEvent,
+)
 from deebot_client.message import HandlingResult, HandlingState
+from tests.helpers import get_request_json, get_success_body
 
 from . import assert_command
 
@@ -151,3 +158,30 @@ async def test_GetCleanLogs_handle_error(caplog: pytest.LogCaptureFixture) -> No
         logging.WARNING,
         f"Could not parse response for {GetCleanLogs.NAME}: {{}}",
     ) in caplog.record_tuples
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        [],
+        [
+            {
+                "cid": "17",
+                "start": 1796500000,
+                "area": 13,
+                "lastTime": 1320,
+                "type": "qcClean",
+                "stopReason": "0-0-0",
+            }
+        ],
+    ],
+)
+async def test_local_clean_records(records: list[dict[str, Any]]) -> None:
+    response, firmware = get_request_json(get_success_body(records))
+    response["resp"]["body"]["data"] = records
+    await assert_command(
+        GetCleanRecord(),
+        response,
+        (firmware, CleanRecordEvent(records)),
+        device_class="298z64",
+    )
