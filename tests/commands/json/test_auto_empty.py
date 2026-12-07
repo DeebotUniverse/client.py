@@ -53,6 +53,11 @@ from . import assert_command, assert_execute_command
             {"status": 0, "enable": 1, "frequency": "auto"},
             AutoEmptyEvent(True, Frequency.AUTO),
         ),
+        (
+            # DEEBOT T9+ (um2ywg) has no frequency
+            {"status": 0, "enable": 1},
+            AutoEmptyEvent(True, None),
+        ),
     ],
 )
 async def test_GetAutoEmpty(json: dict[str, Any], expected: AutoEmptyEvent) -> None:
