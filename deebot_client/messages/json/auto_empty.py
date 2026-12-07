@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events.auto_empty import AutoEmptyEvent, Frequency
+from deebot_client.events.auto_empty import (
+    AutoEmptyDetailsEvent,
+    AutoEmptyEvent,
+    Frequency,
+)
 from deebot_client.message import HandlingResult, MessageBodyDataDict
 
 if TYPE_CHECKING:
@@ -25,7 +29,17 @@ class OnAutoEmpty(MessageBodyDataDict):
         :return: A message response
         """
         frequency: Frequency | None = None
-        if frequency_str := data.get("frequency"):
+        station = event_bus.capabilities.station
+        extended = station is not None and station.auto_empty_details is not None
+        frequency_str = data.get("frequency")
+        if frequency_str and not (extended and frequency_str == "manual"):
             frequency = Frequency(frequency_str)
-        event_bus.notify(AutoEmptyEvent(bool(data["enable"]), frequency))
+        enabled = bool(data["enable"])
+        event_bus.notify(AutoEmptyEvent(enabled, frequency))
+        if extended:
+            event_bus.notify(
+                AutoEmptyDetailsEvent(
+                    enabled, frequency_str, data.get("intensity"), data.get("status")
+                )
+            )
         return HandlingResult.success()

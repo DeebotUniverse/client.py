@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from deebot_client.events import ContinuousCleaningEvent
+from typing import TYPE_CHECKING, Any
 
-from .common import GetEnableCommand, SetEnableCommand
+from deebot_client.events import BreakPointStatusEvent, ContinuousCleaningEvent
+from deebot_client.message import HandlingResult
+
+from .common import GetEnableCommand, JsonGetCommand, SetEnableCommand
+
+if TYPE_CHECKING:
+    from deebot_client.event_bus import EventBus
 
 
 class GetContinuousCleaning(GetEnableCommand):
@@ -19,3 +25,16 @@ class SetContinuousCleaning(SetEnableCommand):
 
     NAME = "setBreakPoint"
     get_command = GetContinuousCleaning
+
+
+class GetBreakPointStatus(JsonGetCommand):
+    """Read continuous cleaning status without changing its setting."""
+
+    NAME = "getBreakPointStatus"
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        event_bus.notify(BreakPointStatusEvent(data["status"]))
+        return HandlingResult.success()

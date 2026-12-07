@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from deebot_client.command import InitParam
-from deebot_client.events import LifeSpan, LifeSpanEvent
+from deebot_client.events import JsonLifeSpan, LifeSpan, LifeSpanEvent
 from deebot_client.logging_filter import get_logger
 from deebot_client.message import HandlingResult, HandlingState, MessageBodyDataList
 
@@ -25,7 +25,7 @@ class GetLifeSpan(JsonCommandWithMessageHandling, MessageBodyDataList):
 
     NAME = "getLifeSpan"
 
-    def __init__(self, life_spans: LST[LifeSpan]) -> None:
+    def __init__(self, life_spans: LST[LifeSpan | JsonLifeSpan]) -> None:
         args = [life_span.value for life_span in life_spans]
         super().__init__(args)
 
@@ -39,11 +39,19 @@ class GetLifeSpan(JsonCommandWithMessageHandling, MessageBodyDataList):
         """
         unknown_types: list[str] = []
         for component in data:
+            component_type: LifeSpan | JsonLifeSpan
             try:
                 component_type = LifeSpan(component["type"])
             except ValueError:
-                unknown_types.append(component["type"])
-                continue
+                try:
+                    native_type = JsonLifeSpan(component["type"])
+                except ValueError:
+                    unknown_types.append(component["type"])
+                    continue
+                if native_type not in event_bus.capabilities.life_span.types:
+                    unknown_types.append(component["type"])
+                    continue
+                component_type = native_type
 
             left = int(component["left"])
             total = int(component["total"])
@@ -83,3 +91,19 @@ class ResetLifeSpan(ExecuteCommand, JsonCommandMqttP2P):
         result = self.handle(event_bus, response)
         if result.state == HandlingState.SUCCESS:
             event_bus.request_refresh(LifeSpanEvent)
+
+
+class ResetJsonLifeSpan(ResetLifeSpan):
+    """Reset an additional JSON component or a standard component."""
+
+    _mqtt_params = MappingProxyType({"type": InitParam(str, "life_span")})
+
+    def __init__(self, life_span: LifeSpan | JsonLifeSpan | str) -> None:
+        if isinstance(life_span, str) and not isinstance(
+            life_span, (LifeSpan, JsonLifeSpan)
+        ):
+            try:
+                life_span = LifeSpan(life_span)
+            except ValueError:
+                life_span = JsonLifeSpan(life_span)
+        ExecuteCommand.__init__(self, {"type": life_span.value})

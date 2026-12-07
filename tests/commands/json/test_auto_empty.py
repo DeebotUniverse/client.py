@@ -6,7 +6,11 @@ from typing import Any
 
 import pytest
 
-from deebot_client.commands.json.auto_empty import GetAutoEmpty, SetAutoEmpty
+from deebot_client.commands.json.auto_empty import (
+    GetAutoEmpty,
+    SetAutoEmpty,
+    SetAutoEmptyIntensity,
+)
 from deebot_client.events.auto_empty import AutoEmptyEvent, Frequency
 from tests.helpers import (
     get_request_json,
@@ -119,3 +123,10 @@ async def test_SetAutoEmpty(
     """Test SetAutoEmpty."""
     command = SetAutoEmpty(enabled, frequency)
     await assert_execute_command(command, args)
+
+
+@pytest.mark.parametrize("value", [-1, 2, True, 1.0])
+def test_invalid_intensity(value: int) -> None:
+    """Reject values outside the native choices."""
+    with pytest.raises(ValueError, match="Expected an auto-empty intensity"):
+        SetAutoEmptyIntensity(value)

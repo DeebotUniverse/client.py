@@ -17,6 +17,7 @@ from .ota import OnOta
 from .schedule import OnNextSchedule, OnSchedule
 from .station_state import OnStationState
 from .stats import OnStats, ReportStats
+from .voice import OnVoiceV2
 from .work_state import OnWorkState
 
 _LOGGER = get_logger(__name__)
@@ -59,6 +60,7 @@ _MESSAGES: list[type[Message]] = [
     OnStats,
     ReportStats,
 
+    OnVoiceV2,
     OnWorkState,
 ]
 # fmt: on

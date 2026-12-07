@@ -9,8 +9,10 @@ from deebot_client.commands.json import GetCleanInfo
 from deebot_client.commands.json.clean import (
     Clean,
     CleanArea,
+    CleanAreaFreeV2,
     CleanAreaV2,
     CleanV2,
+    CleanV2ActOnly,
     GetCleanInfoV2,
 )
 from deebot_client.event_bus import EventBus
@@ -67,7 +69,7 @@ async def test_GetCleanInfo(
     await assert_command(command(), json, (firmware_event, expected))
 
 
-@pytest.mark.parametrize("command_type", [Clean, CleanV2])
+@pytest.mark.parametrize("command_type", [Clean, CleanV2, CleanV2ActOnly])
 @pytest.mark.parametrize(
     ("action", "state", "expected"),
     [
@@ -164,3 +166,26 @@ async def test_CleanArea(
     command: CleanArea | CleanAreaV2, args: dict[str, str]
 ) -> None:
     await assert_execute_command(command, args)
+
+
+@pytest.mark.parametrize(
+    ("mode", "area"),
+    [
+        (CleanMode.AUTO, [1]),
+        (CleanMode.FREE_CLEAN, [1]),
+        (CleanMode.CUSTOM_AREA, []),
+        (CleanMode.CUSTOM_AREA, [1, 2, 3]),
+        (CleanMode.CUSTOM_AREA, [1, 2, 1, 3]),
+    ],
+)
+def test_invalid_selection(mode: CleanMode, area: list[int | float]) -> None:
+    with pytest.raises(
+        ValueError, match=r"not supported|four integer coordinates|Empty rectangle"
+    ):
+        CleanAreaFreeV2(mode, area)
+
+
+@pytest.mark.parametrize("count", [0, 3, True, 1.0])
+def test_invalid_free_clean_count(count: int) -> None:
+    with pytest.raises(ValueError, match="Expected one or two passes"):
+        CleanAreaFreeV2(CleanMode.SPOT_AREA, [9], count)

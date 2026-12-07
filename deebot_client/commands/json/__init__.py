@@ -6,26 +6,41 @@ from typing import TYPE_CHECKING
 
 from . import auto_empty, station_action, station_state
 from .advanced_mode import GetAdvancedMode, SetAdvancedMode
+from .ai_clean_items import GetAICleanItems, SetAICleanItems
+from .auto_add_cleaner import GetAutoAddCleaner, SetAutoAddCleaner
 from .battery import GetBattery
 from .beginner_guide import SetBeginnerOnlineGuide
+from .block import GetBlock, SetBlock
 from .border_spin import GetBorderSpin, SetBorderSpin
 from .border_switch import GetBorderSwitch, SetBorderSwitch
 from .carpet import GetCarpetAutoFanBoost, SetCarpetAutoFanBoost
 from .charge import Charge
 from .charge_state import GetChargeState
+from .charge_time import GetChargeTime, SetChargeTime
 from .child_lock import GetChildLock, SetChildLock
 from .clean import Clean, CleanArea, CleanV2, GetCleanInfo, GetCleanInfoV2
 from .clean_count import GetCleanCount, SetCleanCount
-from .clean_logs import GetCleanLogs
+from .clean_logs import GetCleanLogs, GetCleanRecord
 from .clean_preference import GetCleanPreference, SetCleanPreference
 from .clear_map import ClearMap
-from .continuous_cleaning import GetContinuousCleaning, SetContinuousCleaning
+from .continuous_cleaning import (
+    GetBreakPointStatus,
+    GetContinuousCleaning,
+    SetContinuousCleaning,
+)
 from .cross_map_border_warning import GetCrossMapBorderWarning, SetCrossMapBorderWarning
 from .cut_direction import GetCutDirection, SetCutDirection
 from .display import ClearDisplayStats, Display, GetDisplayStats
-from .efficiency import GetEfficiencyMode, SetEfficiencyMode
-from .error import GetError
+from .drying_duration import GetDryingDuration, SetDryingDuration
+from .efficiency import (
+    GetCustomAreaMode,
+    GetEfficiencyMode,
+    SetCustomAreaMode,
+    SetEfficiencyMode,
+)
+from .error import CloseReminders, GetError, GetReminder
 from .fan_speed import GetFanSpeed, SetFanSpeed
+from .fill_light import GetFillLight, SetFillLight
 from .life_span import GetLifeSpan, ResetLifeSpan
 from .map import (
     GetCachedMapInfo,
@@ -40,6 +55,7 @@ from .map import (
 )
 from .map.edit import SetMapOutline, SetMapSetV2
 from .mop_auto_wash_frequency import GetMopAutoWashFrequency, SetMopAutoWashFrequency
+from .mop_expand import GetMopExpand, SetMopExpand
 from .move import Move
 from .moveup_warning import GetMoveUpWarning, SetMoveUpWarning
 from .multimap_state import GetMultimapState, SetMultimapState
@@ -51,9 +67,14 @@ from .quick_command import GetQuickCommand, SetQuickCommand
 from .relocation import SetRelocationState
 from .safe_protect import GetSafeProtect, SetSafeProtect
 from .schedule import GetNextSchedule, GetSchedule, SetSchedule
-from .stats import GetStats, GetTotalStats
+from .sleep import GetSleep
+from .stats import GetStats, GetTotalStats, GetWorkProgressReport
+from .super_charge import GetSuperCharge, SetSuperCharge
 from .sweep_mode import GetSweepMode, SetSweepMode
+from .switch_state import GetSwitchState, SetSwitchState
+from .time_zone import GetTimeZone, SetTimeZone
 from .true_detect import GetTrueDetect, SetTrueDetect
+from .voice import GetVoiceV2, SetVoiceV2
 from .voice_assistant_state import GetVoiceAssistantState, SetVoiceAssistantState
 from .volume import GetVolume, SetVolume
 from .water_info import GetWaterInfo, SetWaterInfo
@@ -148,6 +169,10 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetAdvancedMode,
     SetAdvancedMode,
 
+    GetAICleanItems,
+    SetAICleanItems,
+    GetAutoAddCleaner,
+    SetAutoAddCleaner,
 
     auto_empty.GetAutoEmpty,
     auto_empty.SetAutoEmpty,
@@ -160,6 +185,8 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     GetBattery,
     SetBeginnerOnlineGuide,
+    GetBlock,
+    SetBlock,
 
     GetCarpetAutoFanBoost,
     SetCarpetAutoFanBoost,
@@ -175,6 +202,8 @@ _COMMANDS: list[type[JsonCommand]] = [
     Charge,
 
     GetChargeState,
+    GetChargeTime,
+    SetChargeTime,
 
     GetChildLock,
     SetChildLock,
@@ -187,7 +216,9 @@ _COMMANDS: list[type[JsonCommand]] = [
 
 
     GetCleanLogs,
+    GetCleanRecord,
 
+    GetBreakPointStatus,
     GetContinuousCleaning,
     SetContinuousCleaning,
 
@@ -199,15 +230,23 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetDisplayStats,
     ClearDisplayStats,
 
+    GetDryingDuration,
+    SetDryingDuration,
 
+    GetCustomAreaMode,
+    SetCustomAreaMode,
     GetEfficiencyMode,
     SetEfficiencyMode,
 
     GetError,
+    GetReminder,
+    CloseReminders,
 
     GetFanSpeed,
     SetFanSpeed,
 
+    GetFillLight,
+    SetFillLight,
     GetLifeSpan,
     ResetLifeSpan,
 
@@ -226,6 +265,8 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetMopAutoWashFrequency,
     SetMopAutoWashFrequency,
 
+    GetMopExpand,
+    SetMopExpand,
     GetMoveUpWarning,
     SetMoveUpWarning,
 
@@ -252,6 +293,9 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetSchedule,
     GetNextSchedule,
     SetSchedule,
+    GetTimeZone,
+    SetTimeZone,
+    GetSleep,
     Move,
     station_action.StationAction,
     station_action.GetStationInfo,
@@ -259,16 +303,23 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     station_state.GetStationState,
 
+    GetSuperCharge,
+    SetSuperCharge,
     GetSweepMode,
     SetSweepMode,
 
+    GetSwitchState,
+    SetSwitchState,
 
     GetStats,
     GetTotalStats,
+    GetWorkProgressReport,
 
     GetTrueDetect,
     SetTrueDetect,
 
+    GetVoiceV2,
+    SetVoiceV2,
 
     GetVoiceAssistantState,
     SetVoiceAssistantState,
