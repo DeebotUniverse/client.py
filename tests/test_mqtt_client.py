@@ -197,7 +197,7 @@ async def test_p2p_data_type_not_supported(
         "z",
     ]
 
-    mqtt_client._handle_p2p(topic_split, "")
+    mqtt_client._handle_p2p(topic_split, b"")
 
     assert (
         "deebot_client.mqtt_client",
