@@ -29,6 +29,19 @@ if TYPE_CHECKING:
     from .models import Credentials, DeviceInfo
 
 RECONNECT_INTERVAL = 5  # seconds
+_SENSITIVE_COMMANDS = frozenset(
+    {
+        "getInfo",
+        "onInfo",
+        "getWifiList",
+        "onWifiList",
+        "setWifiList",
+        "getChipAgentNet",
+        "onChipAgentNet",
+        "setLiveLaunchPwd",
+        "setLiveLaunchPwdState",
+    }
+)
 
 _LOGGER = get_logger(__name__)
 _CLIENT_LOGGER = get_logger(f"{__name__}.client")
@@ -246,12 +259,14 @@ class MqttClient:
         self._mqtt_task = asyncio.create_task(mqtt())
 
     def _handle_message(self, message: Message) -> None:
+        topic_split = message.topic.value.split("/")
+        sensitive = len(topic_split) > 2 and topic_split[2] in _SENSITIVE_COMMANDS
         _LOGGER.debug(
-            "Got message: topic=%s, payload=%s", message.topic, message.payload
+            "Got message: topic=%s, payload=%s",
+            message.topic,
+            "[REMOVED]" if sensitive else message.payload,
         )
         self._last_message_received_at = datetime.now(tz=UTC)
-
-        topic_split = message.topic.value.split("/")
         if message.topic.matches("iot/atr/#"):
             self._handle_atr(topic_split, message.payload)
         elif message.topic.matches("iot/p2p/#"):
@@ -291,16 +306,22 @@ class MqttClient:
                 return
 
             command_name = topic_split[2]
+            is_request = topic_split[9] == "q"
             command_type = COMMANDS_WITH_MQTT_P2P_HANDLING.get(data_type, {}).get(
                 command_name, None
             )
+            if sub_info := self._subscriptions.get(topic_split[6 if is_request else 3]):
+                static = sub_info.device_info.static
+                if static.data_type == data_type:
+                    command_type = static.mqtt_p2p_overrides.get(
+                        command_name, command_type
+                    )
             if command_type is None:
                 _LOGGER.debug(
                     "Command %s does not support p2p handling (yet)", command_name
                 )
                 return
 
-            is_request = topic_split[9] == "q"
             request_id = topic_split[10]
 
             if is_request:
@@ -320,5 +341,7 @@ class MqttClient:
             _LOGGER.exception(
                 "An exception occurred during handling p2p message: topic=%s; payload=%s",
                 "/".join(topic_split),
-                payload,
+                "[REMOVED]"
+                if len(topic_split) > 2 and topic_split[2] in _SENSITIVE_COMMANDS
+                else payload,
             )

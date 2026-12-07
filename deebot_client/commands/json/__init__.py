@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from . import auto_empty, station_action, station_state
 from .advanced_mode import GetAdvancedMode, SetAdvancedMode
 from .battery import GetBattery
+from .beginner_guide import SetBeginnerOnlineGuide
 from .border_spin import GetBorderSpin, SetBorderSpin
 from .border_switch import GetBorderSwitch, SetBorderSwitch
 from .carpet import GetCarpetAutoFanBoost, SetCarpetAutoFanBoost
@@ -21,6 +22,7 @@ from .clear_map import ClearMap
 from .continuous_cleaning import GetContinuousCleaning, SetContinuousCleaning
 from .cross_map_border_warning import GetCrossMapBorderWarning, SetCrossMapBorderWarning
 from .cut_direction import GetCutDirection, SetCutDirection
+from .display import ClearDisplayStats, Display, GetDisplayStats
 from .efficiency import GetEfficiencyMode, SetEfficiencyMode
 from .error import GetError
 from .fan_speed import GetFanSpeed, SetFanSpeed
@@ -36,15 +38,19 @@ from .map import (
     GetMinorMap,
     SetMajorMap,
 )
+from .map.edit import SetMapOutline, SetMapSetV2
 from .mop_auto_wash_frequency import GetMopAutoWashFrequency, SetMopAutoWashFrequency
+from .move import Move
 from .moveup_warning import GetMoveUpWarning, SetMoveUpWarning
 from .multimap_state import GetMultimapState, SetMultimapState
 from .network import GetNetInfo, GetNetInfoLegacy
 from .ota import GetOta, SetOta
 from .play_sound import PlaySound
 from .pos import GetPos
+from .quick_command import GetQuickCommand, SetQuickCommand
 from .relocation import SetRelocationState
 from .safe_protect import GetSafeProtect, SetSafeProtect
+from .schedule import GetNextSchedule, GetSchedule, SetSchedule
 from .stats import GetStats, GetTotalStats
 from .sweep_mode import GetSweepMode, SetSweepMode
 from .true_detect import GetTrueDetect, SetTrueDetect
@@ -142,6 +148,7 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetAdvancedMode,
     SetAdvancedMode,
 
+
     auto_empty.GetAutoEmpty,
     auto_empty.SetAutoEmpty,
 
@@ -152,6 +159,7 @@ _COMMANDS: list[type[JsonCommand]] = [
     SetBorderSwitch,
 
     GetBattery,
+    SetBeginnerOnlineGuide,
 
     GetCarpetAutoFanBoost,
     SetCarpetAutoFanBoost,
@@ -186,6 +194,12 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetCrossMapBorderWarning,
     SetCrossMapBorderWarning,
 
+
+    Display,
+    GetDisplayStats,
+    ClearDisplayStats,
+
+
     GetEfficiencyMode,
     SetEfficiencyMode,
 
@@ -206,6 +220,8 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetMapTrace,
     GetMinorMap,
     SetMajorMap,
+    SetMapSetV2,
+    SetMapOutline,
 
     GetMopAutoWashFrequency,
     SetMopAutoWashFrequency,
@@ -226,23 +242,33 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     GetPos,
 
+    GetQuickCommand,
+    SetQuickCommand,
     SetRelocationState,
 
     GetSafeProtect,
     SetSafeProtect,
 
+    GetSchedule,
+    GetNextSchedule,
+    SetSchedule,
+    Move,
     station_action.StationAction,
+    station_action.GetStationInfo,
+    station_action.EmptyRobotWaterTank,
 
     station_state.GetStationState,
 
     GetSweepMode,
     SetSweepMode,
 
+
     GetStats,
     GetTotalStats,
 
     GetTrueDetect,
     SetTrueDetect,
+
 
     GetVoiceAssistantState,
     SetVoiceAssistantState,

@@ -10,9 +10,11 @@ from deebot_client.message import Message
 from .auto_empty import OnAutoEmpty
 from .battery import OnBattery
 from .border_spin import OnBorderSpin
+from .display import OnDisplayStats
 from .gps_position import OnGpsPos
 from .map import OnCachedMapInfo, OnMajorMap, OnMapInfoV2, OnMapSetV2
 from .ota import OnOta
+from .schedule import OnNextSchedule, OnSchedule
 from .station_state import OnStationState
 from .stats import OnStats, ReportStats
 from .work_state import OnWorkState
@@ -40,6 +42,7 @@ _MESSAGES: list[type[Message]] = [
 
     OnBorderSpin,
 
+    OnDisplayStats,
     OnGpsPos,
 
     OnCachedMapInfo,
@@ -48,6 +51,8 @@ _MESSAGES: list[type[Message]] = [
     OnMapSetV2,
 
     OnOta,
+    OnSchedule,
+    OnNextSchedule,
 
     OnStationState,
 
@@ -75,18 +80,41 @@ _LEGACY_USE_GET_COMMAND = _MAP_LEGACY_COMMANDS | frozenset(
     {
         "getAdvancedMode",
         "getBreakPoint",
+        "getBreakPointStatus",
+        "getRobotState",
+        "getMopPos",
         "getCarpertPressure",
+        "getCfState",
+        "getBlock",
+        "getTimeZone",
+        "getAICleanItemState",
+        "getFillLight",
+        "getReCharge",
+        "getMopExpandState",
+        "getChargeTime",
         "getChargeState",
+        "getStationInfo",
         "getCleanCount",
         "getCleanInfo",
         "getCleanPreference",
         "getEfficiency",
+        "getCustomAreaMode",
         "getError",
+        "getReminder",
+        "getSleep",
+        "getAudioCallState",
+        "getLiveLaunchPwdState",
+        "getWorkProgressReport",
         "getLifeSpan",
         "getNetInfo",
+        "getWifiList",
         "getPos",
         "getSpeed",
         "getSweepMode",
+        "getSwitchState",
+        "getWashInfo",
+        "getDryingDuration",
+        "getChildLock",
         "getTotalStats",
         "getTrueDetect",
         "getVoiceAssistantState",

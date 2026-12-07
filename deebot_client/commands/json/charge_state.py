@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from deebot_client.events import StateEvent
+from deebot_client.events.station import ChargeStateEvent, WorkStateEvent
 from deebot_client.message import HandlingResult, MessageBodyDataDict
 from deebot_client.models import State
 
@@ -28,8 +29,31 @@ class GetChargeState(JsonCommandWithMessageHandling, MessageBodyDataDict):
 
         :return: A message response
         """
-        if data.get("isCharging") == 1:
+        charging = data.get("isCharging")
+        station = event_bus.capabilities.station
+        extended = station is not None and station.charge_state is not None
+        if extended and type(charging) is int and charging in (0, 1, 2):
+            event_bus.notify(
+                ChargeStateEvent(charging, data.get("chargeRate"), data.get("mode"))
+            )
+        if charging == 1 or (extended and charging == 2):
             event_bus.notify(StateEvent(State.DOCKED))
+        elif (
+            extended
+            and station is not None
+            and station.work_state is not None
+            and type(charging) is int
+            and charging == 0
+            and event_bus.get_last_event(StateEvent) == StateEvent(State.DOCKED)
+            and (work := event_bus.get_last_event(WorkStateEvent)) is not None
+            and work.robot.get("state") == "cleaning"
+            and work.station.get("state") == "idle"
+        ):
+            # A charging notification can follow the start of cleaning while
+            # the robot is leaving the dock. Reconcile once it reports away.
+            event_bus.notify(
+                StateEvent(State.PAUSED if work.paused else State.CLEANING)
+            )
         return HandlingResult.success()
 
     @classmethod

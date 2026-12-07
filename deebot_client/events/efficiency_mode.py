@@ -16,6 +16,22 @@ class EfficiencyMode(IntEnum):
     ENERGY_EFFICIENT_MODE = 1
 
 
+@unique
+class CustomAreaMode(IntEnum):
+    """Native custom area cleaning efficiency."""
+
+    STANDARD = 0
+    DETAILED = 1
+    FAST = 2
+
+
+@dataclass(frozen=True)
+class CustomAreaModeEvent(Event):
+    """Native custom area efficiency mode."""
+
+    mode: CustomAreaMode
+
+
 @dataclass(frozen=True)
 class EfficiencyModeEvent(Event):
     """Efficiency mode event representation."""

@@ -404,7 +404,11 @@ class _AuthClient:
     ) -> dict[str, Any]:
         """Perform a post request."""
         url = urljoin(self._config.portal_url, "api/" + path)
-        logger_request_params = f"url={url}, params={query_params}, json={json}"
+        logger_request_params = {
+            "url": url,
+            "params": query_params,
+            "json": json.copy(),
+        }
 
         if credentials is not None:
             json.update(

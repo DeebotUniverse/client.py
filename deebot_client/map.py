@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from base64 import b64encode
+from compression import zstd
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from deebot_client.events.map import CachedMapInfoEvent, MapChangedEvent
+import orjson
+
+from deebot_client.events.map import CachedMapInfoEvent, MapChangedEvent, MapGridEvent
 
 from .events import (
     MajorMapEvent,
@@ -24,6 +29,7 @@ from .exceptions import MapError
 from .logging_filter import get_logger
 from .models import Room
 from .rs.map import MapData as MapDataRs, RotationAngle
+from .rs.util import decompress_base64_data
 from .util import (
     OnChangedDict,
 )
@@ -53,6 +59,7 @@ class Map:
         self._capabilities = capabilities
         self._map_data: Final[MapData] = MapData(event_bus)
         self._last_image: str | None = None
+        self._provisional_grid = ProvisionalMapGrid()
         self._unsubscribers: list[Callable[[], None]] = []
 
         async def on_map_set(event: MapSetEvent) -> None:
@@ -84,6 +91,13 @@ class Map:
             self._map_data.set_map_info(event.info)
 
         self._unsubscribers.append(event_bus.subscribe(MapInfoEvent, on_map_info))
+
+        if capabilities.grid is not None:
+
+            async def on_grid(event: MapGridEvent) -> None:
+                self._provisional_grid.update(event.data)
+
+            self._unsubscribers.append(event_bus.subscribe(MapGridEvent, on_grid))
 
     # ---------------------------- METHODS ----------------------------
 
@@ -181,12 +195,204 @@ class Map:
         _LOGGER.debug("[get_svg_map] Finish")
         return self._last_image
 
+    def get_provisional_svg_map(self, map_id: str) -> str | None:
+        """Return the last assembled provisional grid for the requested map."""
+        return self._provisional_grid.get_svg(map_id)
+
     async def teardown(self) -> None:
         """Teardown map."""
         for unsubscribe in self._unsubscribers:
             unsubscribe()
         self._unsubscribers.clear()
         self._map_data.teardown()
+        self._provisional_grid = ProvisionalMapGrid()
+
+
+@dataclass(frozen=True)
+class WifiSignalGrid:
+    """Native coverage grid, in column-major order, without UI colour conversion."""
+
+    map_id: str
+    width: int
+    height: int
+    pixel: int
+    start_x: int
+    start_y: int
+    total_width: int
+    total_height: int
+    values: bytes
+
+    def signal_at(self, x: int, y: int) -> int | None:
+        """Return a measured native signal value, or None for an unmeasured cell."""
+        if not (0 <= x < self.width and 0 <= y < self.height):
+            return None
+        value = self.values[x * self.height + y]
+        return value if 10 <= value <= 60 else None
+
+
+def decode_wifi_signal_grid(
+    response: dict[str, Any], map_id: str
+) -> WifiSignalGrid | None:
+    """Decode the selected st grid from an authenticated map/all service response."""
+    data = response.get("data")
+    entries = data.get("data") if isinstance(data, dict) else None
+    if response.get("code") != 0 or not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if (
+            not isinstance(entry, dict)
+            or str(entry.get("map_id")) != map_id
+            or entry.get("rn") not in ("onMapInfo", "onMapInfo_V2")
+            or entry.get("type") != "st"
+        ):
+            continue
+        try:
+            grid = orjson.loads(entry["data"])["body"]["data"]
+            return decode_wifi_signal_data(grid, map_id)
+        except KeyError, TypeError, ValueError:
+            return None
+    return None
+
+
+def decode_wifi_signal_data(grid: dict[str, Any], map_id: str) -> WifiSignalGrid | None:
+    """Decode the native grid body shared by service and device responses."""
+    try:
+        width, height = grid["width"], grid["height"]
+        pixel = grid.get("pixelWidth", grid.get("pixel") or 50)
+        start_x, start_y = grid.get("startX", 0), grid.get("startY", 0)
+        total_width = grid.get("totalWidth", width)
+        total_height = grid.get("totalHeight", height)
+        geometry = (
+            width,
+            height,
+            pixel,
+            start_x,
+            start_y,
+            total_width,
+            total_height,
+        )
+        if (
+            not all(type(value) is int for value in geometry)
+            or pixel <= 0
+            or not 0 <= start_x < start_x + width <= total_width
+            or not 0 <= start_y < start_y + height <= total_height
+            or grid["length"] != width * height
+        ):
+            return None
+        values = decompress_base64_data(grid["value"])
+        if len(values) != width * height:
+            return None
+        return WifiSignalGrid(
+            map_id,
+            width,
+            height,
+            pixel,
+            start_x,
+            start_y,
+            total_width,
+            total_height,
+            values,
+        )
+    except KeyError, TypeError, ValueError:
+        return None
+
+
+class ProvisionalMapGrid:
+    """Assemble native grid fragments and reuse the existing map renderer."""
+
+    def __init__(self) -> None:
+        self._fragments: dict[int, str] = {}
+        self._metadata: dict[str, Any] = {}
+        self._map_id: str | None = None
+        self._svg: str | None = None
+
+    def update(self, data: dict[str, Any]) -> None:
+        """Process a complete grid or a fragment of a grid."""
+        value = data.get("value")
+        if data.get("type") != "ol" or not isinstance(value, str):
+            return
+        metadata = {
+            k: v for k, v in data.items() if k not in ("value", "index", "totalCount")
+        }
+        try:
+            total = int(str(data.get("totalCount", 1)))
+            index = int(str(data.get("index", 0))) if total > 1 else 0
+        except ValueError:
+            return
+        if total < 1 or not 0 <= index <= total:
+            return
+        if total > 1:
+            if "index" not in data:
+                return
+            metadata["totalCount"] = total
+            if metadata != self._metadata or (
+                index in self._fragments and self._fragments[index] != value
+            ):
+                self._fragments.clear()
+                self._metadata = metadata
+            self._fragments[index] = value
+            if len(self._fragments) != total:
+                return
+            indices = sorted(self._fragments)
+            if indices not in (list(range(total)), list(range(1, total + 1))):
+                self._fragments.clear()
+                return
+            value = "".join(self._fragments[i] for i in indices)
+        self._fragments.clear()
+        self._metadata = {}
+        try:
+            self._render(metadata, value)
+        except KeyError, TypeError, ValueError:
+            _LOGGER.warning("Invalid provisional map grid")
+
+    def _render(self, metadata: dict[str, Any], value: str) -> None:
+        map_id = metadata["mid"]
+        width, height = metadata["width"], metadata["height"]
+        start_x, start_y = metadata["startX"], metadata["startY"]
+        if (
+            not isinstance(map_id, str)
+            or metadata["totalWidth"] != 800
+            or metadata["totalHeight"] != 800
+            or metadata["pixel"] != 50
+            or not all(type(v) is int for v in (width, height, start_x, start_y))
+            or not (0 <= start_x < start_x + width <= 800)
+            or not (0 <= start_y < start_y + height <= 800)
+        ):
+            return
+        pixels = decompress_base64_data(value)
+        if len(pixels) != width * height or metadata.get("length", len(pixels)) != len(
+            pixels
+        ):
+            return
+        # Both the native grid and the upstream tiles are column-major,
+        # with y increasing from the bottom. H5 displays only values 1-6.
+        grid = bytearray(800 * 800)
+        for x in range(width):
+            offset = (start_x + x) * 800 + start_y
+            grid[offset : offset + height] = bytes(
+                pixel if pixel <= 6 else 0
+                for pixel in pixels[x * height : (x + 1) * height]
+            )
+        image = MapDataRs()
+        for x in range(8):
+            for y in range(8):
+                tile = b"".join(
+                    grid[
+                        (x * 100 + column) * 800 + y * 100 : (x * 100 + column) * 800
+                        + (y + 1) * 100
+                    ]
+                    for column in range(100)
+                )
+                if any(tile):
+                    image.background_image.update_map_piece(
+                        x * 8 + y, b64encode(zstd.compress(tile)).decode()
+                    )
+        self._svg = image.generate_svg([], [], RotationAngle.DEG_0)
+        self._map_id = map_id
+
+    def get_svg(self, map_id: str) -> str | None:
+        """Return a rendered grid only for the corresponding map identifier."""
+        return self._svg if map_id == self._map_id else None
 
 
 class MapData:

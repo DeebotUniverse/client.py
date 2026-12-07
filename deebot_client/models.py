@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum, unique
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Required, TypedDict
 
 from deebot_client.util.enum import StrEnumWithXml
 
 if TYPE_CHECKING:
     from deebot_client.capabilities import Capabilities
+    from deebot_client.command import CommandMqttP2P
     from deebot_client.const import DataType
 
 ApiDeviceInfo = TypedDict(
@@ -33,6 +35,9 @@ class StaticDeviceInfo:
 
     data_type: DataType
     capabilities: Capabilities
+    mqtt_p2p_overrides: MappingProxyType[str, type[CommandMqttP2P]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
 
 @dataclass(frozen=True)
