@@ -30,6 +30,9 @@ class OnOta(MessageBodyDataDict):
             version=data.get("cver") or data.get("ver"),
             status=data.get("status"),
             progress=data.get("progress"),
+            update_once=bool(data["updateOnce"]) if "updateOnce" in data else None,
+            forced=bool(data["isForce"]) if "isForce" in data else None,
+            result=data.get("result"),
         )
         event_bus.notify(ota_event)
         return HandlingResult.success()

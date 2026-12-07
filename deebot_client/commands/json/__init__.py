@@ -22,6 +22,7 @@ from .clean import Clean, CleanArea, CleanV2, GetCleanInfo, GetCleanInfoV2
 from .clean_count import GetCleanCount, SetCleanCount
 from .clean_logs import GetCleanLogs, GetCleanRecord
 from .clean_preference import GetCleanPreference, SetCleanPreference
+from .clean_task_queue import CleanTaskAction, GetCleanTaskQueue
 from .clear_map import ClearMap
 from .continuous_cleaning import (
     GetBreakPointStatus,
@@ -30,6 +31,13 @@ from .continuous_cleaning import (
 )
 from .cross_map_border_warning import GetCrossMapBorderWarning, SetCrossMapBorderWarning
 from .cut_direction import GetCutDirection, SetCutDirection
+from .diagnostic import (
+    DebugHeartbeat,
+    GetDebugMsg,
+    GetModuleDetail,
+    SetFct,
+    StartModuleCheck,
+)
 from .display import ClearDisplayStats, Display, GetDisplayStats
 from .drying_duration import GetDryingDuration, SetDryingDuration
 from .efficiency import (
@@ -62,13 +70,21 @@ from .map.furniture import GetFurnitureInfoV2, SetFurnitureInfoV2
 from .map.points import GetMapPoint, SetMapPoint
 from .map.realtime_areas import GetRealtimeAreas
 from .map.robot_state import GetRobotState
+from .matter import GetChipAgentList, GetChipAgentNet, SetChipAgentList, SetChipAgentNet
 from .mop_auto_wash_frequency import GetMopAutoWashFrequency, SetMopAutoWashFrequency
 from .mop_expand import GetMopExpand, SetMopExpand
 from .move import Move
 from .moveup_warning import GetMoveUpWarning, SetMoveUpWarning
 from .multimap_state import GetMultimapState, SetMultimapState
-from .network import GetNetInfo, GetNetInfoLegacy
-from .ota import GetOta, SetOta
+from .network import (
+    GetDeviceInfo,
+    GetNetInfo,
+    GetNetInfoLegacy,
+    GetWifiList,
+    GetWifiScanList,
+    SetWifiList,
+)
+from .ota import GetOta, SetOta, StartOta
 from .play_sound import PlaySound
 from .pos import GetMopPos, GetPos
 from .quick_command import GetQuickCommand, SetQuickCommand
@@ -82,6 +98,7 @@ from .sweep_mode import GetSweepMode, SetSweepMode
 from .switch_state import GetSwitchState, SetSwitchState
 from .time_zone import GetTimeZone, SetTimeZone
 from .true_detect import GetTrueDetect, SetTrueDetect
+from .video import GetAudioCallState, GetLiveLaunchPwdState, SetAudioCallState
 from .voice import GetVoiceV2, SetVoiceV2
 from .voice_assistant_state import GetVoiceAssistantState, SetVoiceAssistantState
 from .volume import GetVolume, SetVolume
@@ -225,6 +242,8 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     GetCleanLogs,
     GetCleanRecord,
+    GetCleanTaskQueue,
+    CleanTaskAction,
 
     GetBreakPointStatus,
     GetContinuousCleaning,
@@ -233,6 +252,11 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetCrossMapBorderWarning,
     SetCrossMapBorderWarning,
 
+    DebugHeartbeat,
+    GetDebugMsg,
+    GetModuleDetail,
+    SetFct,
+    StartModuleCheck,
 
     Display,
     GetDisplayStats,
@@ -281,6 +305,10 @@ _COMMANDS: list[type[JsonCommand]] = [
     GetMopAutoWashFrequency,
     SetMopAutoWashFrequency,
 
+    GetChipAgentList,
+    GetChipAgentNet,
+    SetChipAgentList,
+    SetChipAgentNet,
     GetMopExpand,
     SetMopExpand,
     GetMoveUpWarning,
@@ -291,9 +319,14 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     GetNetInfo,
     GetNetInfoLegacy,
+    GetDeviceInfo,
+    GetWifiList,
+    GetWifiScanList,
+    SetWifiList,
 
     GetOta,
     SetOta,
+    StartOta,
 
     PlaySound,
 
@@ -316,6 +349,9 @@ _COMMANDS: list[type[JsonCommand]] = [
     SetTimeZone,
     GetSleep,
     Move,
+    GetAudioCallState,
+    SetAudioCallState,
+    GetLiveLaunchPwdState,
     station_action.StationAction,
     station_action.GetStationInfo,
     station_action.EmptyRobotWaterTank,

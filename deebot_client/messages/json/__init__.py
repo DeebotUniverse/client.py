@@ -9,15 +9,23 @@ from deebot_client.message import Message
 
 from .auto_empty import OnAutoEmpty
 from .battery import OnBattery
+from .beginner_guide import OnBeginnerOnlineGuide
 from .border_spin import OnBorderSpin
+from .clean_task_queue import OnCleanTaskQueue
+from .diagnostic import OnDebugMsg, OnModuleDetail
 from .display import OnDisplayStats
 from .gps_position import OnGpsPos
+from .info import OnInfo
 from .map import OnCachedMapInfo, OnMajorMap, OnMapInfo, OnMapInfoV2, OnMapSetV2
 from .map.ai_map import OnAIMapV2
 from .map.furniture import OnFurnitureInfoUpdate, OnFurnitureInfoV2
 from .map.points import OnMapPoint
 from .map.realtime_areas import OnRealtimeAreas
+from .matter import OnChipAgentList, OnChipAgentNet
+from .network import OnFWInfo, OnWifiScanList
 from .ota import OnOta
+from .quick_command import OnQuickCommand
+from .robot_notification import OnEvt
 from .schedule import OnNextSchedule, OnSchedule
 from .station_state import OnStationState
 from .stats import OnStats, ReportStats
@@ -44,9 +52,13 @@ _MESSAGES: list[type[Message]] = [
     OnAutoEmpty,
 
     OnBattery,
+    OnBeginnerOnlineGuide,
 
     OnBorderSpin,
 
+    OnCleanTaskQueue,
+    OnDebugMsg,
+    OnModuleDetail,
     OnDisplayStats,
     OnGpsPos,
 
@@ -61,7 +73,14 @@ _MESSAGES: list[type[Message]] = [
     OnMapPoint,
     OnFurnitureInfoUpdate,
     OnRealtimeAreas,
+    OnChipAgentList,
+    OnChipAgentNet,
+    OnInfo,
+    OnFWInfo,
+    OnWifiScanList,
     OnOta,
+    OnQuickCommand,
+    OnEvt,
     OnSchedule,
     OnNextSchedule,
 
