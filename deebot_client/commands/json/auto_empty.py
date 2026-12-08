@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events.auto_empty import Frequency
+from deebot_client.events.auto_empty import AutoEmptyEvent, Frequency
+from deebot_client.message import HandlingResult, HandlingState
 from deebot_client.messages.json.auto_empty import OnAutoEmpty
 from deebot_client.util import get_enum
 
@@ -12,6 +13,7 @@ from .common import ExecuteCommand, JsonGetCommand
 
 if TYPE_CHECKING:
     from deebot_client.commands import StationAction
+    from deebot_client.event_bus import EventBus
 
 
 class GetAutoEmpty(OnAutoEmpty, JsonGetCommand):
@@ -37,6 +39,18 @@ class SetAutoEmpty(ExecuteCommand):
         if frequency:
             params["frequency"] = frequency.value
         super().__init__(params)
+
+    @classmethod
+    def _handle_body(cls, event_bus: EventBus, body: dict[str, Any]) -> HandlingResult:
+        """Handle message->body and notify the correct event subscribers.
+
+        :return: A message response
+        """
+        result = super()._handle_body(event_bus, body)
+        if result.state == HandlingState.SUCCESS:
+            # Some models (e.g. DEEBOT T9+) don't send onAutoEmpty after a change
+            event_bus.request_refresh(AutoEmptyEvent)
+        return result
 
 
 class AutoEmptyStationAction(ExecuteCommand):
