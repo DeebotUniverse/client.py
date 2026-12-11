@@ -37,3 +37,9 @@ class StationAction(IntEnum):
     DRY_MOP = 2
     CLEAN_BASE = 3
     WASH_MOP = 4
+    DRAIN_BOILER = 6
+    DRAINAGE = 8
+    COOLING = 9
+    RECHARGING = 10
+    GO_SUPER_CHARGING = 11
+    ROBOT_SELF_CLEAN = 12

@@ -7,7 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 import meteorjson
 
-from deebot_client.commands.json.common import JsonCommandWithMessageHandling
+from deebot_client.commands.json.common import (
+    ExecuteCommand,
+    JsonCommandWithMessageHandling,
+)
 from deebot_client.events import (
     MapSetEvent,
     MapSetType,
@@ -16,9 +19,10 @@ from deebot_client.events import (
     MinorMapEvent,
     RoomsEvent,
 )
+from deebot_client.events.map import MapFeatureType, MapSetV2DetailsEvent
 from deebot_client.logging_filter import get_logger
 from deebot_client.message import HandlingResult, HandlingState, MessageBodyDataDict
-from deebot_client.messages.json.map import OnMapInfoV2
+from deebot_client.messages.json.map import OnMapInfo, OnMapInfoV2
 from deebot_client.models import Room
 from deebot_client.rs.util import decompress_base64_data
 
@@ -316,6 +320,70 @@ class GetMapSetV2(GetMapSet):
         return cls._get_handling_success_with_subset_command_args(data, subset_ids)
 
 
+class GetMapSetV2Paged(GetMapSetV2):
+    """Map V2 subset request with the native page arguments."""
+
+    def __init__(
+        self,
+        mid: str,
+        type: MapSetType | MapFeatureType | str = MapSetType.ROOMS,  # noqa: A002
+    ) -> None:
+        super().__init__(mid, str(type))
+        if isinstance(self._args, dict):
+            if type == MapFeatureType.PET_AREA:
+                self._args.update(count=10, start=0)
+            elif type not in (
+                MapFeatureType.CARPET,
+                MapFeatureType.FULL_CARPET,
+                MapFeatureType.DOOR_SILL,
+                MapFeatureType.GLASS_DOOR,
+                MapFeatureType.RAMP,
+                MapFeatureType.LOW_SPACE,
+            ):
+                self._args.update(count=15, start=0)
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        map_type = data["type"]
+        empty = data.get("infoSize") == 0 and data.get("subsets") == ""
+        if map_type in tuple(MapFeatureType) or map_type == MapSetType.ROOMS:
+            subsets = (
+                []
+                if empty
+                else orjson.loads(decompress_base64_data(data["subsets"]).decode())
+            )
+            event_bus.notify(
+                MapSetV2DetailsEvent(
+                    data["mid"],
+                    MapSetType.ROOMS
+                    if map_type == MapSetType.ROOMS
+                    else MapFeatureType(map_type),
+                    subsets,
+                )
+            )
+            if map_type != MapSetType.ROOMS:
+                return HandlingResult.success()
+            if subsets:
+                # The installed H5 supports up to 14 room fields. The standard
+                # room decoder only consumes the first fields of each record.
+                return cls._handle_rooms_subsets(
+                    event_bus,
+                    data,
+                    [row[:12] if len(row) in (13, 14) else row for row in subsets],
+                    data["mid"],
+                )
+        if empty:
+            standard_type = MapSetType(map_type)
+            if standard_type == MapSetType.ROOMS:
+                event_bus.notify(RoomsEvent(data["mid"], []))
+            else:
+                event_bus.notify(MapSetEvent(standard_type, [], data["mid"]))
+            return HandlingResult.success()
+        return super()._handle_body_data_dict(event_bus, data)
+
+
 class GetMapTrace(JsonCommandWithMessageHandling, MessageBodyDataDict):
     """Get map trace command."""
 
@@ -359,9 +427,15 @@ class GetMapTrace(JsonCommandWithMessageHandling, MessageBodyDataDict):
         if result.state == HandlingState.SUCCESS and result.args:
             start = result.args["start"] + self._TRACE_POINT_COUNT
             if start < result.args["total"]:
-                result.requested_commands.append(GetMapTrace(start))
+                result.requested_commands.append(type(self)(start))
 
         return result
+
+
+class GetMapTraceLargePage(GetMapTrace):
+    """Map trace request using the 4000-point native page size."""
+
+    _TRACE_POINT_COUNT = 4000
 
 
 class GetMinorMap(JsonCommandWithMessageHandling, MessageBodyDataDict):
@@ -395,3 +469,27 @@ class GetMapInfoV2(JsonCommandWithMessageHandling, OnMapInfoV2):
 
     def __init__(self, map_id: str = "") -> None:
         super().__init__({"mid": map_id, "type": "0"})
+
+
+class GetMapInfo(JsonCommandWithMessageHandling, OnMapInfo):
+    """Request the native provisional map grid for a selected map."""
+
+    NAME = "getMapInfo"
+
+    def __init__(self, map_id: str) -> None:
+        super().__init__({"mid": map_id, "type": "ol"})
+
+
+class GetWifiSignalGrid(JsonCommandWithMessageHandling, OnMapInfo):
+    """Explicit read of the observed native Wi-Fi signal grid."""
+
+    NAME = "getMapInfo"
+
+    def __init__(self, map_id: str) -> None:
+        super().__init__({"mid": map_id, "type": "st"})
+
+
+class MapInfoPing(ExecuteCommand):
+    """Keep an explicitly opened native grid session active."""
+
+    NAME = "mapInfoPing"

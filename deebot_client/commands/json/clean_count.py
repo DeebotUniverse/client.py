@@ -41,3 +41,13 @@ class SetCleanCount(JsonSetCommand):
 
     def __init__(self, count: int) -> None:
         super().__init__({"count": count})
+
+
+class SetCleanCountOnceOrTwice(SetCleanCount):
+    """Set a pass count supported by the native one/two-pass selector."""
+
+    def __init__(self, count: int) -> None:
+        if type(count) is not int or count not in (1, 2):
+            msg = "Expected one or two passes"
+            raise ValueError(msg)
+        super().__init__(count)

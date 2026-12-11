@@ -629,3 +629,20 @@ async def test_teardown_lets_account_credentials_be_stored(auth: Authenticator) 
     assert stored == [
         AccountCredentials(access_token="access-token", user_id="user-id")  # noqa: S106
     ]
+
+
+async def test_post_authenticated_masks_nested_wifi_password(
+    api: _FakeEcovacsApi, auth: Authenticator, caplog: pytest.LogCaptureFixture
+) -> None:
+    api.responses["wifi-test"] = {"code": 0}
+    sample_value = "synthetic-wifi-credential"
+    payload = {
+        "cmdName": "setWifiList",
+        "payload": {"body": {"data": {"password": sample_value}}},
+    }
+    await auth.post_authenticated("wifi-test", payload)
+    recorded = api.requests["wifi-test"][0].json
+    assert recorded is not None
+    assert recorded["payload"]["body"]["data"]["password"] == sample_value
+    assert "'password': '[REMOVED]'" in caplog.text
+    assert sample_value not in caplog.text

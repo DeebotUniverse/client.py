@@ -5,11 +5,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from deebot_client.const import PATH_API_LG_LOG, REQUEST_HEADERS
-from deebot_client.events import CleanJobStatus, CleanLogEntry, CleanLogEvent
+from deebot_client.events import (
+    CleanJobStatus,
+    CleanLogEntry,
+    CleanLogEvent,
+    CleanRecordEvent,
+)
 from deebot_client.logging_filter import get_logger
-from deebot_client.message import HandlingResult
+from deebot_client.message import HandlingResult, MessageBodyDataList
 
-from .common import JsonCommand
+from .common import JsonCommand, JsonCommandWithMessageHandling
 
 if TYPE_CHECKING:
     from deebot_client.authentication import Authenticator
@@ -87,3 +92,16 @@ class GetCleanLogs(JsonCommand):
                 return HandlingResult.success()
 
         return HandlingResult.analyse()
+
+
+class GetCleanRecord(JsonCommandWithMessageHandling, MessageBodyDataList):
+    """Read the robot's local cleaning records (H5 LAN history)."""
+
+    NAME = "getCleanRecord"
+
+    @classmethod
+    def _handle_body_data_list(
+        cls, event_bus: EventBus, data: list[Any]
+    ) -> HandlingResult:
+        event_bus.notify(CleanRecordEvent(data))
+        return HandlingResult.success()

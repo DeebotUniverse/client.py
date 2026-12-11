@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events import StateEvent
+from deebot_client.events import CleanInfoEvent, StateEvent
 from deebot_client.logging_filter import get_logger
-from deebot_client.message import HandlingResult, MessageBodyDataDict
+from deebot_client.message import HandlingResult, HandlingState, MessageBodyDataDict
 from deebot_client.models import ApiDeviceInfo, CleanAction, CleanMode, State
 
+from .clean_count import GetCleanCount
 from .common import ExecuteCommand, JsonCommandWithMessageHandling
 
 if TYPE_CHECKING:
@@ -113,6 +114,99 @@ class CleanAreaV2(CleanV2):
         return args
 
 
+class CleanV2ActOnly(CleanV2):
+    """Clean V2 variant with content only on start."""
+
+    def _get_args(self, action: CleanAction) -> dict[str, Any]:
+        args = super()._get_args(action)
+        if action != CleanAction.START:
+            args.pop("content", None)
+        return args
+
+
+class CleanAreaFreeV2(CleanV2ActOnly):
+    """Encode freeClean selections using the configured global pass count.
+
+    An omitted count uses the current robot setting. An explicit count must
+    match that setting; changing it is a separate SetCleanCount operation.
+    """
+
+    def __init__(
+        self, mode: CleanMode, area: list[int | float], cleanings: int | None = None
+    ) -> None:
+        if mode == CleanMode.SPOT_AREA:
+            if not area or any(int(room) != room or room < 0 for room in area):
+                msg = "Expected room identifiers"
+                raise ValueError(msg)
+            value = ";".join(f"1,{int(room)}" for room in area)
+        elif mode == CleanMode.CUSTOM_AREA:
+            if not area or len(area) % 4 or any(int(point) != point for point in area):
+                msg = "Expected groups of four integer coordinates"
+                raise ValueError(msg)
+            records = []
+            for index in range(0, len(area), 4):
+                x1, y1, x2, y2 = area[index : index + 4]
+                if x1 == x2 or y1 == y2:
+                    msg = "Empty rectangle"
+                    raise ValueError(msg)
+                records.append(
+                    f"3,null,{int(max(x1, x2))},{int(max(y1, y2))},"
+                    f"{int(min(x1, x2))},{int(min(y1, y2))}"
+                )
+            value = ";".join(records)
+        else:
+            msg = "Clean mode not supported by this command"
+            raise ValueError(msg)
+        if cleanings is not None and (
+            type(cleanings) is not int or cleanings not in (1, 2)
+        ):
+            msg = "Expected one or two passes"
+            raise ValueError(msg)
+        self._selection = value
+        self._cleanings = cleanings
+        super().__init__(CleanAction.START)
+
+    async def _execute(
+        self,
+        authenticator: Authenticator,
+        device_info: ApiDeviceInfo,
+        event_bus: EventBus,
+    ) -> tuple[HandlingResult, dict[str, Any]]:
+        state = event_bus.get_last_event(StateEvent)
+        if self._cleanings is not None and (
+            state is None or state.state != State.PAUSED
+        ):
+            current = await GetCleanCount().execute(
+                authenticator, device_info, event_bus
+            )
+            data = (
+                current.raw_response.get("resp", current.raw_response)
+                .get("body", {})
+                .get("data", {})
+            )
+            if (
+                not current.device_reached
+                or not isinstance(data, dict)
+                or type(data.get("count")) is not int
+                or data["count"] != self._cleanings
+            ):
+                _LOGGER.warning(
+                    "freeClean requires the configured pass count to match %s; use SetCleanCount explicitly",
+                    self._cleanings,
+                )
+                return HandlingResult(HandlingState.FAILED), current.raw_response
+        return await super()._execute(authenticator, device_info, event_bus)
+
+    def _get_args(self, action: CleanAction) -> dict[str, Any]:
+        args = super()._get_args(action)
+        if action == CleanAction.START:
+            args["content"] = {
+                "type": CleanMode.FREE_CLEAN.value,
+                "value": self._selection,
+            }
+        return args
+
+
 class GetCleanInfo(JsonCommandWithMessageHandling, MessageBodyDataDict):
     """Get clean info command."""
 
@@ -126,6 +220,11 @@ class GetCleanInfo(JsonCommandWithMessageHandling, MessageBodyDataDict):
 
         :return: A message response
         """
+        if event_bus.capabilities.clean.info:
+            event_bus.notify(CleanInfoEvent(data))
+            # The native work-state command is authoritative for this profile.
+            return HandlingResult.success()
+
         status: State | None = None
         state = data.get("state")
         if data.get("trigger") == "alert":

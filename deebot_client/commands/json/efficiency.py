@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from deebot_client.command import InitParam
 from deebot_client.events import EfficiencyMode, EfficiencyModeEvent
+from deebot_client.events.efficiency_mode import CustomAreaMode, CustomAreaModeEvent
 from deebot_client.message import HandlingResult
 from deebot_client.util import get_enum
 
@@ -44,3 +45,27 @@ class SetEfficiencyMode(JsonSetCommand):
         if isinstance(efficiency, str):
             efficiency = get_enum(EfficiencyMode, efficiency)
         super().__init__({"efficiency": efficiency.value})
+
+
+class GetCustomAreaMode(JsonGetCommand):
+    """Read the three-level cleaning efficiency."""
+
+    NAME = "getCustomAreaMode"
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        event_bus.notify(CustomAreaModeEvent(CustomAreaMode(data["sweepMode"])))
+        return HandlingResult.success()
+
+
+class SetCustomAreaMode(JsonSetCommand):
+    """Set the native three-level cleaning efficiency."""
+
+    NAME = "setCustomAreaMode"
+    get_command = GetCustomAreaMode
+    _mqtt_params = MappingProxyType({"sweepMode": InitParam(CustomAreaMode, "mode")})
+
+    def __init__(self, mode: CustomAreaMode) -> None:
+        super().__init__({"sweepMode": mode.value})

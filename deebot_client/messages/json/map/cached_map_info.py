@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events.map import CachedMapInfoEvent, Map
+from deebot_client.events import MultimapStateEvent
+from deebot_client.events.map import CachedMapDetailsEvent, CachedMapInfoEvent, Map
 from deebot_client.logging_filter import get_logger
 from deebot_client.message import HandlingResult, HandlingState, MessageBodyDataDict
 from deebot_client.rs.map import RotationAngle
@@ -29,6 +30,18 @@ class OnCachedMapInfo(MessageBodyDataDict):
 
         :return: A message response
         """
+        if (capability := event_bus.capabilities.map) and capability.cached_details:
+            event_bus.notify(CachedMapDetailsEvent(data["info"], data.get("enable")))
+        mode = data.get("enable")
+        has_mode = (
+            capability is not None
+            and capability.cached_details is not None
+            and capability.multi_state is not None
+            and type(mode) is int
+            and mode in (0, 1)
+        )
+        if has_mode:
+            event_bus.notify(MultimapStateEvent(bool(mode)))
         map_using: Map | None = None
         maps: set[Map] = set()
         for map_info in data["info"]:
@@ -52,4 +65,6 @@ class OnCachedMapInfo(MessageBodyDataDict):
         if map_using:
             return HandlingResult(HandlingState.SUCCESS, {"map_id": map_using.id})
 
+        if has_mode:
+            return HandlingResult.success()
         return HandlingResult.analyse()

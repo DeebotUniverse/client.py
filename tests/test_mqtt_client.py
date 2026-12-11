@@ -197,7 +197,7 @@ async def test_p2p_data_type_not_supported(
         "z",
     ]
 
-    mqtt_client._handle_p2p(topic_split, "")
+    mqtt_client._handle_p2p(topic_split, b"")
 
     assert (
         "deebot_client.mqtt_client",
@@ -445,3 +445,27 @@ async def test_verify_config_fails(authenticator: Authenticator) -> None:
             await client.verify_config()
 
         client_mock.return_value.__aenter__.assert_called()
+
+
+@pytest.mark.parametrize("command", ["setWifiList", "onInfo", "onChipAgentNet"])
+def test_sensitive_mqtt_payload_not_logged(
+    authenticator: Authenticator, caplog: pytest.LogCaptureFixture, command: str
+) -> None:
+    config = MqttConfiguration(
+        hostname="localhost", port=1883, ssl_context=None, device_id="test"
+    )
+    client = MqttClient(config, authenticator)
+    payload = b'{"body":{"data":{"password":"synthetic-wifi-secret"}}}'
+    with caplog.at_level(logging.DEBUG, logger="deebot_client.mqtt_client"):
+        client._handle_message(
+            Message(
+                f"iot/atr/{command}/test/test/test/j",
+                payload,
+                0,
+                retain=False,
+                mid=1,
+                properties=None,
+            )
+        )
+    assert "payload=[REMOVED]" in caplog.text
+    assert "synthetic-wifi-secret" not in caplog.text

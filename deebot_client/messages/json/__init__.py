@@ -9,12 +9,27 @@ from deebot_client.message import Message
 
 from .auto_empty import OnAutoEmpty
 from .battery import OnBattery
+from .beginner_guide import OnBeginnerOnlineGuide
 from .border_spin import OnBorderSpin
+from .clean_task_queue import OnCleanTaskQueue
+from .diagnostic import OnDebugMsg, OnModuleDetail
+from .display import OnDisplayStats
 from .gps_position import OnGpsPos
-from .map import OnCachedMapInfo, OnMajorMap, OnMapInfoV2, OnMapSetV2
+from .info import OnInfo
+from .map import OnCachedMapInfo, OnMajorMap, OnMapInfo, OnMapInfoV2, OnMapSetV2
+from .map.ai_map import OnAIMapV2
+from .map.furniture import OnFurnitureInfoUpdate, OnFurnitureInfoV2
+from .map.points import OnMapPoint
+from .map.realtime_areas import OnRealtimeAreas
+from .matter import OnChipAgentList, OnChipAgentNet
+from .network import OnFWInfo, OnWifiScanList
 from .ota import OnOta
+from .quick_command import OnQuickCommand
+from .robot_notification import OnEvt
+from .schedule import OnNextSchedule, OnSchedule
 from .station_state import OnStationState
 from .stats import OnStats, ReportStats
+from .voice import OnVoiceV2
 from .work_state import OnWorkState
 
 _LOGGER = get_logger(__name__)
@@ -37,23 +52,44 @@ _MESSAGES: list[type[Message]] = [
     OnAutoEmpty,
 
     OnBattery,
+    OnBeginnerOnlineGuide,
 
     OnBorderSpin,
 
+    OnCleanTaskQueue,
+    OnDebugMsg,
+    OnModuleDetail,
+    OnDisplayStats,
     OnGpsPos,
 
     OnCachedMapInfo,
     OnMajorMap,
+    OnMapInfo,
     OnMapInfoV2,
     OnMapSetV2,
 
+    OnAIMapV2,
+    OnFurnitureInfoV2,
+    OnMapPoint,
+    OnFurnitureInfoUpdate,
+    OnRealtimeAreas,
+    OnChipAgentList,
+    OnChipAgentNet,
+    OnInfo,
+    OnFWInfo,
+    OnWifiScanList,
     OnOta,
+    OnQuickCommand,
+    OnEvt,
+    OnSchedule,
+    OnNextSchedule,
 
     OnStationState,
 
     OnStats,
     ReportStats,
 
+    OnVoiceV2,
     OnWorkState,
 ]
 # fmt: on
@@ -75,18 +111,41 @@ _LEGACY_USE_GET_COMMAND = _MAP_LEGACY_COMMANDS | frozenset(
     {
         "getAdvancedMode",
         "getBreakPoint",
+        "getBreakPointStatus",
+        "getRobotState",
+        "getMopPos",
         "getCarpertPressure",
+        "getCfState",
+        "getBlock",
+        "getTimeZone",
+        "getAICleanItemState",
+        "getFillLight",
+        "getReCharge",
+        "getMopExpandState",
+        "getChargeTime",
         "getChargeState",
+        "getStationInfo",
         "getCleanCount",
         "getCleanInfo",
         "getCleanPreference",
         "getEfficiency",
+        "getCustomAreaMode",
         "getError",
+        "getReminder",
+        "getSleep",
+        "getAudioCallState",
+        "getLiveLaunchPwdState",
+        "getWorkProgressReport",
         "getLifeSpan",
         "getNetInfo",
+        "getWifiList",
         "getPos",
         "getSpeed",
         "getSweepMode",
+        "getSwitchState",
+        "getWashInfo",
+        "getDryingDuration",
+        "getChildLock",
         "getTotalStats",
         "getTrueDetect",
         "getVoiceAssistantState",

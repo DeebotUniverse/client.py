@@ -7,7 +7,7 @@ from enum import StrEnum, unique
 
 from .base import Event as _Event
 
-__all__ = ["AutoEmptyEvent", "Frequency"]
+__all__ = ["AutoEmptyDetailsEvent", "AutoEmptyEvent", "Frequency"]
 
 
 @unique
@@ -27,3 +27,13 @@ class AutoEmptyEvent(_Event):
 
     enabled: bool
     frequency: Frequency | None = None
+
+
+@dataclass(frozen=True)
+class AutoEmptyDetailsEvent(_Event):
+    """Native auto-empty settings and status for supporting profiles."""
+
+    enabled: bool
+    frequency: str | None
+    intensity: int | None
+    status: int | None = None
