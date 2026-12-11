@@ -2,6 +2,7 @@ use super::style::{CSSClass, ROOM_COLORS, get_class_names, get_style};
 use super::{RotationAngle, ViewBox, calc_point, decompress_base64_data};
 
 use super::points::{Point, points_to_svg_path};
+use log::debug;
 use ordermap::OrderSet;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -24,6 +25,8 @@ enum MapInfoType {
     Room,
     Unknown5, // Give it a better name if we know what it is
     BlockLine,
+    /// Layer type, which is not known and therefore ignored
+    Unknown,
 }
 
 impl TryFrom<&str> for MapInfoType {
@@ -61,15 +64,19 @@ impl<'de> Deserialize<'de> for MapInfoTypeEntry {
         let raw: Vec<String> = Vec::deserialize(deserializer)?;
 
         if let Some((first, rest)) = raw.split_first() {
-            let map_info_type =
-                MapInfoType::try_from(first.as_str()).map_err(serde::de::Error::custom)?;
+            let Ok(map_info_type) = MapInfoType::try_from(first.as_str()) else {
+                // Newer firmwares send layers we don't know (yet). Ignore them instead of
+                // rejecting the whole map.
+                debug!("Skipping unknown map info layer type: {first}");
+                return Ok(MapInfoTypeEntry(MapInfoType::Unknown, Vec::new()));
+            };
             Ok(MapInfoTypeEntry(
                 map_info_type,
                 match map_info_type {
                     MapInfoType::Outline => process_map_info_outline_entries(rest),
                     MapInfoType::Room => process_map_info_room_entries(rest),
                     MapInfoType::BlockLine => process_map_info_room_entries(rest),
-                    MapInfoType::Unknown5 => Vec::new(),
+                    MapInfoType::Unknown5 | MapInfoType::Unknown => Vec::new(),
                 },
             ))
         } else {
@@ -359,6 +366,17 @@ mod tests {
         #[case] expected: Result<MapInfoType, &str>,
     ) {
         assert_eq!(MapInfoType::try_from(input), expected);
+    }
+
+    #[test]
+    fn test_deserialize_unknown_layer_is_skipped() {
+        let data = r#"[["7","0;1,1;2,2;3,3"],["2","4;0,0;100,0;100,100"]]"#.as_bytes();
+        let entries: Vec<MapInfoTypeEntry> = serde_json::from_slice(data).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].0, MapInfoType::Unknown);
+        assert!(entries[0].1.is_empty());
+        assert_eq!(entries[1].0, MapInfoType::Room);
+        assert_eq!(entries[1].1.len(), 1);
     }
 
     #[test]
