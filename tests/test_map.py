@@ -9,6 +9,8 @@ import pytest
 from deebot_client.events import RoomsEvent
 from deebot_client.events.map import (
     CachedMapInfoEvent,
+    Furniture,
+    FurnitureEvent,
     MajorMapEvent,
     Map as MapInfo,
     MapChangedEvent,
@@ -97,7 +99,12 @@ async def test_Map_subscriptions(
     assert capabilities_map is not None
     map_obj = Map(execute_mock, event_bus_mock, capabilities_map)
 
-    calls = [call(MapSetEvent, ANY), call(MapSubsetEvent, ANY), call(MapInfoEvent, ANY)]
+    calls = [
+        call(MapSetEvent, ANY),
+        call(MapSubsetEvent, ANY),
+        call(MapInfoEvent, ANY),
+        call(FurnitureEvent, ANY),
+    ]
     event_bus_mock.subscribe.assert_has_calls(calls)
     event_bus_mock.add_on_subscription_callback.assert_called_once_with(
         MapChangedEvent, ANY
@@ -260,6 +267,39 @@ async def test_rooms_order_does_not_matter(
     assert not _changed(map_data)
 
 
+async def test_furniture_marks_map_as_changed(
+    execute_mock: AsyncMock,
+    event_bus: EventBus,
+    static_device_info: StaticDeviceInfo,
+) -> None:
+    """Test furniture is only taken over when it is different."""
+    map_obj = await setup_map(execute_mock, event_bus, static_device_info)
+    map_data = map_obj._map_data
+    furniture = [Furniture(id=0, type=20, coordinates="0,0,100,0,100,100")]
+
+    map_data.reset_changed()
+    event_bus.notify(FurnitureEvent("1", furniture))
+    await block_till_done(event_bus)
+    assert _changed(map_data)
+
+    # Same data again must not trigger a new image
+    map_data.reset_changed()
+    event_bus.notify(FurnitureEvent("1", list(furniture)))
+    await block_till_done(event_bus)
+    assert not _changed(map_data)
+
+    # The order does not matter
+    bed = Furniture(id=1, type=8, coordinates="0,0,200,0,200,200")
+    event_bus.notify(FurnitureEvent("1", [bed, *furniture]))
+    await block_till_done(event_bus)
+    assert map_data._furniture == {"1": [*furniture, bed]}
+
+    map_data.reset_changed()
+    event_bus.notify(FurnitureEvent("1", [*furniture, bed]))
+    await block_till_done(event_bus)
+    assert not _changed(map_data)
+
+
 def _cached_map_info(active_map_id: str | None) -> CachedMapInfoEvent:
     return CachedMapInfoEvent(
         {
@@ -275,16 +315,17 @@ def _cached_map_info(active_map_id: str | None) -> CachedMapInfoEvent:
     )
 
 
-async def test_rooms_of_other_maps_are_not_drawn(
+async def test_rooms_and_furniture_of_other_maps_are_not_drawn(
     execute_mock: AsyncMock,
     event_bus: EventBus,
     static_device_info: StaticDeviceInfo,
 ) -> None:
-    """Test only rooms of the active map are used."""
+    """Test only rooms and furniture of the active map are used."""
     map_obj = await setup_map(execute_mock, event_bus, static_device_info)
     map_data = map_obj._map_data
     rooms_1 = [Room("Kitchen", 1, "")]
     rooms_2 = [Room("Attic", 1, "")]
+    furniture_2 = [Furniture(id=0, type=20, coordinates="0,0,100,0,100,100")]
 
     # Until the active map is known, the latest data is drawn
     event_bus.notify(RoomsEvent("2", rooms_2))
@@ -298,11 +339,13 @@ async def test_rooms_of_other_maps_are_not_drawn(
 
     # Data of a map, which is not in use, is stored but does not change the image
     map_data.reset_changed()
+    event_bus.notify(FurnitureEvent("2", furniture_2))
     event_bus.notify(RoomsEvent("2", []))
     await block_till_done(event_bus)
     assert not _changed(map_data)
     assert map_data._drawn_map_id == "1"
     assert map_data._rooms == {"1": rooms_1, "2": []}
+    assert map_data._furniture == {"2": furniture_2}
 
     # Switching the map uses the data of the other map
     event_bus.notify(_cached_map_info("2"))

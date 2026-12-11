@@ -12,6 +12,7 @@ from deebot_client.commands.json import (
     GetMapTrace,
 )
 from deebot_client.commands.json.map import (
+    GetFurnitureInfoV2,
     GetMapInfoV2,
     GetMapSetV2,
     _parse_room_neighbors,
@@ -19,6 +20,8 @@ from deebot_client.commands.json.map import (
 from deebot_client.events import (
     Event,
     FirmwareEvent,
+    Furniture,
+    FurnitureEvent,
     MapInfoEvent,
     MapSetEvent,
     MapSetType,
@@ -707,3 +710,66 @@ async def test_getMapInfoV2_unsupported_version() -> None:
 )
 def test_parse_room_neighbors(value: str, expected: tuple[int, ...]) -> None:
     assert _parse_room_neighbors(value) == expected
+
+
+async def test_getFurnitureInfoV2() -> None:
+    mid = "123456789"
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "info": [
+                    {
+                        "content": "1000,1000;1000,2600;3400,2600;3400,1000;20",
+                        "direction": "",
+                        "edited": 0,
+                        "fid": 0,
+                        "info": "",
+                        "source": 0,
+                        "type": 20,
+                    },
+                    {
+                        "content": "300,-5300;300,-3300;1900,-3300;1900,-5300;8",
+                        "direction": "",
+                        "edited": 0,
+                        "fid": 8,
+                        "info": "8_1,undefined,270,0,1,0",
+                        "source": 0,
+                        "type": 8,
+                    },
+                ],
+                "mid": mid,
+            }
+        )
+    )
+    await assert_command(
+        GetFurnitureInfoV2(mid),
+        json,
+        (
+            firmware_event,
+            FurnitureEvent(
+                mid,
+                [
+                    Furniture(
+                        id=0,
+                        type=20,
+                        coordinates="1000,1000,1000,2600,3400,2600,3400,1000",
+                    ),
+                    Furniture(
+                        id=8,
+                        type=8,
+                        coordinates="300,-5300,300,-3300,1900,-3300,1900,-5300",
+                    ),
+                ],
+            ),
+        ),
+    )
+
+
+async def test_getFurnitureInfoV2_no_furniture() -> None:
+    mid = "123456789"
+    json, firmware_event = get_request_json(get_success_body({"info": [], "mid": mid}))
+    await assert_command(
+        GetFurnitureInfoV2(mid),
+        json,
+        (firmware_event, FurnitureEvent(mid, [])),
+    )

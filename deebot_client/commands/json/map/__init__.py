@@ -9,6 +9,8 @@ import meteorjson
 
 from deebot_client.commands.json.common import JsonCommandWithMessageHandling
 from deebot_client.events import (
+    Furniture,
+    FurnitureEvent,
     MapSetEvent,
     MapSetType,
     MapSubsetEvent,
@@ -30,6 +32,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "GetCachedMapInfo",
+    "GetFurnitureInfoV2",
     "GetMajorMap",
     "GetMapSet",
     "GetMapSetV2",
@@ -331,6 +334,40 @@ def _parse_room_neighbors(value: str) -> tuple[int, ...]:
     if not all(part.isdecimal() for part in parts):
         return ()
     return tuple(int(part) for part in parts)
+
+
+class GetFurnitureInfoV2(JsonCommandWithMessageHandling, MessageBodyDataDict):
+    """Get furniture info v2 command."""
+
+    NAME = "getFurnitureInfo_V2"
+
+    def __init__(self, map_id: str = "") -> None:
+        super().__init__({"mid": map_id})
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        """Handle message->body->data and notify the correct event subscribers.
+
+        :return: A message response
+        """
+        furniture = []
+        for entry in data.get("info", []):
+            # content is '<x1>,<y1>;<x2>,<y2>;...;<type>'
+            points = [
+                point for point in entry["content"].split(";") if point.count(",") == 1
+            ]
+            furniture.append(
+                Furniture(
+                    id=int(entry["fid"]),
+                    type=int(entry["type"]),
+                    coordinates=",".join(points),
+                )
+            )
+
+        event_bus.notify(FurnitureEvent(map_id=data["mid"], furniture=furniture))
+        return HandlingResult.success()
 
 
 class GetMapTrace(JsonCommandWithMessageHandling, MessageBodyDataDict):

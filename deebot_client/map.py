@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Final
 from deebot_client.events.map import CachedMapInfoEvent, MapChangedEvent
 
 from .events import (
+    Furniture,
+    FurnitureEvent,
     MajorMapEvent,
     MapInfoEvent,
     MapSetEvent,
@@ -84,6 +86,11 @@ class Map:
             self._map_data.set_map_info(event.info)
 
         self._unsubscribers.append(event_bus.subscribe(MapInfoEvent, on_map_info))
+
+        async def on_furniture(event: FurnitureEvent) -> None:
+            self._map_data.set_furniture(event.map_id, event.furniture)
+
+        self._unsubscribers.append(event_bus.subscribe(FurnitureEvent, on_furniture))
 
     # ---------------------------- METHODS ----------------------------
 
@@ -208,11 +215,12 @@ class MapData:
         self._on_change = on_change
         self._map_subsets: OnChangedDict[int, MapSubsetEvent] = OnChangedDict(on_change)
         self._positions: list[Position] = []
-        # Rooms belong to a map and the bot can also send them for maps, which
-        # are not in use. Only the ones of the active map are drawn.
+        # Rooms and furniture belong to a map and the bot can also send them for
+        # maps, which are not in use. Only the ones of the active map are drawn.
         self._active_map_id: str | None = None
         self._latest_map_id: str | None = None
         self._rooms: dict[str, list[Room]] = {}
+        self._furniture: dict[str, list[Furniture]] = {}
         self._rotation: RotationAngle = RotationAngle.DEG_0
         self._data = MapDataRs()
         self._room_handling = MapRoomHandling(event_bus, on_change)
@@ -266,6 +274,7 @@ class MapData:
             self._positions,
             self._rotation,
             self._rooms.get(map_id, []) if map_id else [],
+            self._furniture.get(map_id, []) if map_id else [],
         )
 
     def set_map_info(self, base64_info: str) -> None:
@@ -275,7 +284,7 @@ class MapData:
 
     @property
     def _drawn_map_id(self) -> str | None:
-        """Return the id of the map, which rooms are drawn.
+        """Return the id of the map, which rooms and furniture are drawn.
 
         Until the active map is known, the map of the latest update is used.
         """
@@ -299,6 +308,13 @@ class MapData:
         rooms = sorted(rooms, key=lambda room: room.id)
         if rooms != self._rooms.get(map_id):
             self._rooms[map_id] = rooms
+            self._on_map_data_change(map_id)
+
+    def set_furniture(self, map_id: str, furniture: list[Furniture]) -> None:
+        """Set furniture of a map."""
+        furniture = sorted(furniture, key=lambda item: item.id)
+        if furniture != self._furniture.get(map_id):
+            self._furniture[map_id] = furniture
             self._on_map_data_change(map_id)
 
     def set_rotation_angle(self, rotation: RotationAngle) -> None:
