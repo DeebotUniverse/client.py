@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import meteorjson
 import pytest
 from testfixtures import LogCapture
 
@@ -10,7 +11,11 @@ from deebot_client.commands.json import (
     GetMapSubSet,
     GetMapTrace,
 )
-from deebot_client.commands.json.map import GetMapInfoV2, GetMapSetV2
+from deebot_client.commands.json.map import (
+    GetMapInfoV2,
+    GetMapSetV2,
+    _parse_room_neighbors,
+)
 from deebot_client.events import (
     Event,
     FirmwareEvent,
@@ -23,8 +28,17 @@ from deebot_client.events import (
 )
 from deebot_client.message import HandlingResult, HandlingState
 from deebot_client.models import Room
+from deebot_client.rs.util import decompress_base64_data
 from tests.commands.json import assert_command
 from tests.helpers import get_request_json, get_success_body
+
+
+def _decode_subsets(subsets_comp: str) -> list[list[str]]:
+    """Return the raw subsets as sent by the bot."""
+    subsets: list[list[str]] = meteorjson.loads(
+        decompress_base64_data(subsets_comp).decode()
+    )
+    return subsets
 
 
 @pytest.mark.parametrize(
@@ -450,9 +464,25 @@ async def test_getMapSetV2_rooms_v2() -> None:
             }
         )
     )
+    neighbors: list[tuple[int, ...]] = [
+        (5,),
+        (8,),
+        (3, 8),
+        (8,),
+        (8,),
+        (4, 5, 6, 7, 10, 11, 12, 13),
+        (8,),
+        (8,),
+        (8, 15),
+        (8,),
+        (15,),
+        (12, 14),
+    ]
     rooms = [
-        Room(room_name, subset, "")
-        for subset, room_name in zip(subsets, rooms_names, strict=False)
+        Room(room_name, subset, "", neighbors=room_neighbors)
+        for subset, room_name, room_neighbors in zip(
+            subsets, rooms_names, neighbors, strict=True
+        )
     ]
     events = [firmware_event, RoomsEvent(mid, rooms)]
 
@@ -505,8 +535,15 @@ async def test_getMapSetV2_rooms_v2_with_extra_fields() -> None:
         )
     )
     rooms = [
-        Room(room_name, subset, "")
-        for subset, room_name in zip(subsets, rooms_names, strict=False)
+        Room(
+            room_name,
+            subset,
+            "",
+            neighbors=tuple(int(room_id) for room_id in raw[3].split("-")),
+        )
+        for subset, room_name, raw in zip(
+            subsets, rooms_names, _decode_subsets(subsets_comp), strict=True
+        )
     ]
     events = [firmware_event, RoomsEvent(mid, rooms)]
 
@@ -556,8 +593,15 @@ async def test_getMapSetV2_rooms_v2_with_two_extra_fields() -> None:
         )
     )
     rooms = [
-        Room(room_name, subset, "")
-        for subset, room_name in zip(subsets, rooms_names, strict=False)
+        Room(
+            room_name,
+            subset,
+            "",
+            neighbors=tuple(int(room_id) for room_id in raw[3].split("-")),
+        )
+        for subset, room_name, raw in zip(
+            subsets, rooms_names, _decode_subsets(subsets_comp), strict=True
+        )
     ]
     events = [firmware_event, RoomsEvent(mid, rooms)]
 
@@ -648,3 +692,18 @@ async def test_getMapInfoV2_unsupported_version() -> None:
         firmware_event,
         handling_result=HandlingResult(HandlingState.ANALYSE_LOGGED),
     )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("8", (8,)),
+        ("1-2-3-4", (1, 2, 3, 4)),
+        ("", ()),
+        (" ", ()),
+        ("1-a", ()),
+        ("1--2", ()),
+    ],
+)
+def test_parse_room_neighbors(value: str, expected: tuple[int, ...]) -> None:
+    assert _parse_room_neighbors(value) == expected
