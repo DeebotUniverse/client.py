@@ -267,6 +267,40 @@ async def test_rooms_order_does_not_matter(
     assert not _changed(map_data)
 
 
+# Map info (outline version 2) of an invented flat
+_MAP_INFO = (
+    "KLUv/WDlAjUJAOIKGQ+wJQ8cWop2b8jOOWhLogRBIHRERKMRjbbtXjT4hDgWeui+38nS7m+9XsEqRo0n"
+    "fegWYAJ5RboQZaT/3dMXJiN2u/nX1xiWtjcMpWVkjIHpYmUka6VLCg1llaZzdmgoSUYqABB/qJFlp5LC"
+    "sB3QoqKyDRBIp4SmTQckWY0uGwVlM5pmFVH3GFjZsXb6AdCEiNxSdboT/Qro/pZVazKmhru4fkGhfSuW"
+    "UPcwa5rY7zy/yDfeoQIMCx0fU1WU42wsl8OUFikF4NWE+0GTGXe5tXHQGvisbS7Wz5z8f84ykbHwt3S2"
+    "AMKZ6nAURvWXJGLPSsCx5GOX0iZiHWYeyZ6BN7gYeUGH0DljZJFGAJEaemgh798oYburiVIgKfFNgQF8"
+    "4OMUVQ=="
+)
+
+
+async def test_get_svg_map_with_furniture(event_bus: EventBus) -> None:
+    """Test carpets are drawn first and furniture on top of them."""
+    map_data = MapData(event_bus)
+    map_data.set_map_info(_MAP_INFO)
+    map_data.set_furniture(
+        "1",
+        [
+            Furniture(id=0, type=8, coordinates="300,-5300,300,-3300,1900,-3300"),
+            Furniture(id=1, type=20, coordinates="1000,1000,1000,2600,3400,2600"),
+            # Not enough points for an area
+            Furniture(id=2, type=8, coordinates="0,0,100,100"),
+        ],
+    )
+
+    svg = map_data.generate_svg()
+    assert svg is not None
+    assert svg.count('class="ca"') == 1
+    assert svg.count('class="fi"') == 1
+    assert svg.index('class="ca"') < svg.index('class="fi"')
+    # Pattern used by the carpets
+    assert '<pattern height="3" id="cd"' in svg
+
+
 async def test_furniture_marks_map_as_changed(
     execute_mock: AsyncMock,
     event_bus: EventBus,
