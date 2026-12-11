@@ -17,13 +17,17 @@ use log::debug;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use svg::node::element::{
-    Circle, Definitions, Group, Image, Path, RadialGradient, Stop, Style, Use,
+    Circle, Definitions, Group, Image, Path, RadialGradient, Stop, Style, TSpan, Text, Use,
 };
 use svg::{Document, Node};
 
 const PIXEL_WIDTH: f32 = 50.0;
 const ROUND_TO_DIGITS: usize = 3;
 const MAP_OFFSET: i16 = MAP_MAX_SIZE as i16 / 2;
+/// Font size of the room labels is 5, so this is a line height of 1.15
+const LABEL_LINE_HEIGHT: f32 = 5.75;
+/// Names longer than this are split into two lines
+const LABEL_MAX_LINE_CHARS: usize = 11;
 
 #[inline]
 fn calc_point(x: f32, y: f32, rotation: RotationAngle) -> Point {
@@ -163,10 +167,106 @@ struct Position {
     y: i32,
 }
 
+/// Middle of the area covered by an outline given as `x1,y1;x2,y2;...`
+fn calc_outline_center(coordinates: &str, rotation: RotationAngle) -> Option<(f32, f32)> {
+    let mut bounds: Option<(f32, f32, f32, f32)> = None;
+    for pair in coordinates.split(';') {
+        let mut numbers = pair.split(',').map(|s| s.trim().parse::<f32>());
+        let (Some(Ok(x)), Some(Ok(y))) = (numbers.next(), numbers.next()) else {
+            continue;
+        };
+        let point = calc_point(x, y, rotation);
+        bounds = Some(match bounds {
+            Some((min_x, min_y, max_x, max_y)) => (
+                min_x.min(point.x),
+                min_y.min(point.y),
+                max_x.max(point.x),
+                max_y.max(point.y),
+            ),
+            None => (point.x, point.y, point.x, point.y),
+        });
+    }
+    bounds.map(|(min_x, min_y, max_x, max_y)| ((min_x + max_x) / 2.0, (min_y + max_y) / 2.0))
+}
+
+/// Split a room name into lines, which fit better into the room
+fn split_label(name: &str) -> Vec<&str> {
+    let name = name.trim();
+    if name.chars().count() <= LABEL_MAX_LINE_CHARS {
+        return vec![name];
+    }
+    // Split at the space closest to the middle
+    let middle = name.len() / 2;
+    match name
+        .match_indices(' ')
+        .map(|(index, _)| index)
+        .min_by_key(|index| index.abs_diff(middle))
+    {
+        Some(index) => vec![name[..index].trim(), name[index..].trim()],
+        None => vec![name],
+    }
+}
+
+fn get_svg_room_labels(
+    rooms: &[Room],
+    room_centers: &HashMap<u32, (f32, f32)>,
+    rotation: RotationAngle,
+) -> Option<Group> {
+    let mut group = Group::new().set("class", get_style(&CSSClass::RoomLabels).class_name);
+    let mut has_labels = false;
+
+    for room in rooms {
+        if room.name.trim().is_empty() {
+            continue;
+        }
+        // The bot tells us where the label belongs, otherwise use the middle of the room
+        let center = match room.center {
+            Some((x, y)) => {
+                let point = calc_point(x as f32, y as f32, rotation);
+                Some((point.x, point.y))
+            }
+            None => room_centers
+                .get(&room.id)
+                .copied()
+                .or_else(|| calc_outline_center(&room.coordinates, rotation)),
+        };
+        let Some((x, y)) = center else {
+            continue;
+        };
+
+        let lines = split_label(&room.name);
+        // Adding 0.0 turns a negative zero into a positive one
+        let first_y = round(
+            y - (lines.len() - 1) as f32 * LABEL_LINE_HEIGHT / 2.0,
+            ROUND_TO_DIGITS,
+        ) + 0.0;
+        let x = round(x, ROUND_TO_DIGITS) + 0.0;
+        let text = if let [line] = lines.as_slice() {
+            Text::new(*line).set("x", x).set("y", first_y)
+        } else {
+            let mut text = Text::new("").set("y", first_y);
+            for (index, line) in lines.iter().enumerate() {
+                let dy = if index == 0 { 0.0 } else { LABEL_LINE_HEIGHT };
+                text = text.add(TSpan::new(*line).set("x", x).set("dy", dy));
+            }
+            text
+        };
+        group = group.add(text);
+        has_labels = true;
+    }
+
+    has_labels.then_some(group)
+}
+
 /// Room representation
 #[derive(FromPyObject, Debug)]
 struct Room {
     id: u32,
+    name: String,
+    /// Outline of the room as `x1,y1;x2,y2;...`, only sent by older bots
+    coordinates: String,
+    /// Position of the label as sent by the bot
+    center: Option<(i32, i32)>,
     /// Ids of the rooms next to this one
     neighbors: Vec<u32>,
 }
@@ -278,15 +378,20 @@ impl MapData {
 
         // Create map from MapInfo, if exists, or generate background image
         let neighbors: HashMap<u32, Vec<u32>> = rooms
-            .into_iter()
-            .map(|room| (room.id, room.neighbors))
+            .iter()
+            .map(|room| (room.id, room.neighbors.clone()))
             .collect();
+        let mut room_centers = HashMap::new();
         let viewbox = match self.map_info.borrow(py).generate(rotation, &neighbors) {
-            Some((map_elements, viewbox, info_styles)) => {
+            Some(map_info) => {
                 // Append all map background elements to document
-                map_elements.into_iter().for_each(|e| document.append(e));
-                styles.extend(info_styles);
-                viewbox
+                map_info
+                    .elements
+                    .into_iter()
+                    .for_each(|e| document.append(e));
+                styles.extend(map_info.styles);
+                room_centers = map_info.room_centers;
+                map_info.viewbox
             }
             _ => {
                 if let Some((base64_image, viewbox)) =
@@ -331,6 +436,10 @@ impl MapData {
         }
         if let Some(trace) = self.trace_points.borrow(py).get_path(rotation) {
             document.append(trace);
+        }
+        if let Some(labels) = get_svg_room_labels(&rooms, &room_centers, rotation) {
+            styles.insert(CSSClass::RoomLabels);
+            document.append(labels);
         }
         for position in get_svg_positions(&positions, &viewbox, rotation) {
             document.append(position);
@@ -549,6 +658,89 @@ mod tests {
         };
         let result = get_svg_subset(&subset, RotationAngle::Deg0);
         assert!(result.is_err());
+    }
+
+    #[rstest]
+    #[case("Kitchen", vec!["Kitchen"])]
+    #[case("  Hallway  ", vec!["Hallway"])]
+    #[case("Guest bathroom", vec!["Guest", "bathroom"])]
+    #[case("Master bedroom", vec!["Master", "bedroom"])]
+    #[case("Wohnzimmer groß", vec!["Wohnzimmer", "groß"])]
+    #[case("Hauswirtschaftsraum", vec!["Hauswirtschaftsraum"])]
+    fn test_split_label(#[case] name: &str, #[case] expected: Vec<&str>) {
+        assert_eq!(split_label(name), expected);
+    }
+
+    fn room(id: u32, name: &str, center: Option<(i32, i32)>) -> Room {
+        Room {
+            id,
+            name: name.to_string(),
+            coordinates: String::new(),
+            center,
+            neighbors: Vec::new(),
+        }
+    }
+
+    #[rstest]
+    #[case("-500,1000;-500,-1000;1500,-1000;1500,1000", RotationAngle::Deg0, Some((10.0, 0.0)))]
+    #[case("-500,1000;-500,-1000;1500,-1000;1500,1000", RotationAngle::Deg90, Some((0.0, 10.0)))]
+    // Invalid entries are ignored
+    #[case("0,0;abc;1000;2000,-1000;", RotationAngle::Deg0, Some((20.0, 10.0)))]
+    #[case("", RotationAngle::Deg0, None)]
+    #[case("abc", RotationAngle::Deg0, None)]
+    fn test_calc_outline_center(
+        #[case] coordinates: &str,
+        #[case] rotation: RotationAngle,
+        #[case] expected: Option<(f32, f32)>,
+    ) {
+        assert_eq!(calc_outline_center(coordinates, rotation), expected);
+    }
+
+    #[test]
+    fn test_get_svg_room_labels_uses_outline_as_last_fallback() {
+        let rooms = vec![
+            Room {
+                coordinates: "-500,1000;-500,-1000;1500,-1000;1500,1000".to_string(),
+                ..room(3, "Bad", None)
+            },
+            // The center of the map info wins over the outline
+            Room {
+                coordinates: "-500,1000;-500,-1000;1500,-1000;1500,1000".to_string(),
+                ..room(7, "Flur", None)
+            },
+        ];
+        let room_centers = HashMap::from([(7, (30.0, 40.0))]);
+        let result = get_svg_room_labels(&rooms, &room_centers, RotationAngle::Deg0)
+            .map(|group| group.to_string().replace('\n', ""));
+        assert_eq!(
+            result.as_deref(),
+            Some(
+                "<g class=\"l\"><text x=\"10\" y=\"0\">Bad</text><text x=\"30\" y=\"40\">Flur</text></g>"
+            )
+        );
+    }
+
+    #[rstest]
+    // Position sent by the bot
+    #[case(vec![room(1, "Kitchen", Some((5000, -2500)))], RotationAngle::Deg0, Some("<g class=\"l\"><text x=\"100\" y=\"50\">Kitchen</text></g>"))]
+    #[case(vec![room(1, "Kitchen", Some((5000, -2500)))], RotationAngle::Deg90, Some("<g class=\"l\"><text x=\"-50\" y=\"100\">Kitchen</text></g>"))]
+    // Fallback to the middle of the room polygon
+    #[case(vec![room(7, "Bad", None)], RotationAngle::Deg0, Some("<g class=\"l\"><text x=\"10\" y=\"20\">Bad</text></g>"))]
+    // Long names use two lines, centered around the position
+    #[case(vec![room(1, "Guest bathroom", Some((0, 0)))], RotationAngle::Deg0, Some("<g class=\"l\"><text y=\"-2.875\"><tspan dy=\"0\" x=\"0\">Guest</tspan><tspan dy=\"5.75\" x=\"0\">bathroom</tspan></text></g>"))]
+    // Special characters must not break the document
+    #[case(vec![room(1, "A<b>&\"c", Some((0, 0)))], RotationAngle::Deg0, Some("<g class=\"l\"><text x=\"0\" y=\"0\">A&lt;b&gt;&amp;\"c</text></g>"))]
+    // No name or no position means no label
+    #[case(vec![room(1, " ", Some((0, 0))), room(2, "Flur", None)], RotationAngle::Deg0, None)]
+    fn test_get_svg_room_labels(
+        #[case] rooms: Vec<Room>,
+        #[case] rotation: RotationAngle,
+        #[case] expected: Option<&str>,
+    ) {
+        let room_centers = HashMap::from([(7, (10.0, 20.0))]);
+        let result = get_svg_room_labels(&rooms, &room_centers, rotation)
+            .map(|group| group.to_string().replace('\n', ""));
+        assert_eq!(result.as_deref(), expected);
     }
 
     #[rstest]

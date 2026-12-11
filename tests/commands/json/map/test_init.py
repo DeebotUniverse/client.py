@@ -14,6 +14,7 @@ from deebot_client.commands.json import (
 from deebot_client.commands.json.map import (
     GetMapInfoV2,
     GetMapSetV2,
+    _parse_room_center,
     _parse_room_neighbors,
 )
 from deebot_client.events import (
@@ -464,6 +465,20 @@ async def test_getMapSetV2_rooms_v2() -> None:
             }
         )
     )
+    centers = [
+        (-2875, -2575),
+        (2075, -6275),
+        (-2825, -5125),
+        (-225, -6775),
+        (4125, -4925),
+        (375, 25),
+        (2575, 1425),
+        (3775, -1425),
+        (-1825, 9175),
+        (1175, 4625),
+        (2875, 4175),
+        (2975, 7925),
+    ]
     neighbors: list[tuple[int, ...]] = [
         (5,),
         (8,),
@@ -479,9 +494,9 @@ async def test_getMapSetV2_rooms_v2() -> None:
         (12, 14),
     ]
     rooms = [
-        Room(room_name, subset, "", neighbors=room_neighbors)
-        for subset, room_name, room_neighbors in zip(
-            subsets, rooms_names, neighbors, strict=True
+        Room(room_name, subset, "", center=center, neighbors=room_neighbors)
+        for subset, room_name, center, room_neighbors in zip(
+            subsets, rooms_names, centers, neighbors, strict=True
         )
     ]
     events = [firmware_event, RoomsEvent(mid, rooms)]
@@ -539,6 +554,7 @@ async def test_getMapSetV2_rooms_v2_with_extra_fields() -> None:
             room_name,
             subset,
             "",
+            center=(round(float(raw[5])), round(float(raw[6]))),
             neighbors=tuple(int(room_id) for room_id in raw[3].split("-")),
         )
         for subset, room_name, raw in zip(
@@ -597,6 +613,7 @@ async def test_getMapSetV2_rooms_v2_with_two_extra_fields() -> None:
             room_name,
             subset,
             "",
+            center=(round(float(raw[5])), round(float(raw[6]))),
             neighbors=tuple(int(room_id) for room_id in raw[3].split("-")),
         )
         for subset, room_name, raw in zip(
@@ -692,6 +709,19 @@ async def test_getMapInfoV2_unsupported_version() -> None:
         firmware_event,
         handling_result=HandlingResult(HandlingState.ANALYSE_LOGGED),
     )
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [
+        ("-8975", "-2925", (-8975, -2925)),
+        ("-2300.000000", "350.6", (-2300, 351)),
+        ("", "100", None),
+        ("abc", "100", None),
+    ],
+)
+def test_parse_room_center(x: str, y: str, expected: tuple[int, int] | None) -> None:
+    assert _parse_room_center(x, y) == expected
 
 
 @pytest.mark.parametrize(

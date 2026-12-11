@@ -10,7 +10,14 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use svg::node::element::Group;
 
-type MapInfoGenerateResult = Option<(Vec<Box<dyn svg::node::Node>>, ViewBox, OrderSet<CSSClass>)>;
+/// Result of the map info rendering
+pub(super) struct MapInfoGenerated {
+    pub elements: Vec<Box<dyn svg::node::Node>>,
+    pub viewbox: ViewBox,
+    pub styles: OrderSet<CSSClass>,
+    /// Center of each room polygon (already rotated), keyed by the room id
+    pub room_centers: HashMap<u32, (f32, f32)>,
+}
 
 #[derive(Debug, PartialEq)]
 struct MapInfoTypeDataEntry {
@@ -136,8 +143,9 @@ impl MapInfo {
         &self,
         rotation: RotationAngle,
         neighbors: &HashMap<u32, Vec<u32>>,
-    ) -> MapInfoGenerateResult {
+    ) -> Option<MapInfoGenerated> {
         let mut viewbox = None;
+        let mut room_centers = HashMap::new();
         let order = self.get_order();
         let mut svg_elements: Vec<Box<dyn svg::node::Node>> = Vec::with_capacity(order.len());
         let mut used_styles = OrderSet::new();
@@ -178,6 +186,16 @@ impl MapInfo {
                     })
                     .collect();
 
+                if layer.map_info_type == MapInfoType::Room && room_centers.is_empty() {
+                    for entry in &entries {
+                        let mut bounds = None;
+                        minmax_points(entry.points.iter(), &mut bounds);
+                        if let (Some(id), Some((min_x, min_y, max_x, max_y))) = (entry.id, bounds) {
+                            room_centers.insert(id, ((min_x + max_x) / 2.0, (min_y + max_y) / 2.0));
+                        }
+                    }
+                }
+
                 let mut group = Group::new().set("class", get_class_names(&layer.css));
                 for (index, entry) in entries.iter().enumerate() {
                     if let Some(path) =
@@ -206,7 +224,12 @@ impl MapInfo {
             }
         }
 
-        Some((svg_elements, viewbox?, used_styles))
+        Some(MapInfoGenerated {
+            elements: svg_elements,
+            viewbox: viewbox?,
+            styles: used_styles,
+            room_centers,
+        })
     }
 
     fn get_order(&self) -> Vec<MapInfoLayer> {
@@ -493,9 +516,10 @@ mod tests {
             ]),
         };
 
-        let (elements, _, _) = map_info
+        let elements = map_info
             .generate(RotationAngle::Deg0, &HashMap::new())
-            .unwrap();
+            .unwrap()
+            .elements;
 
         // Empty room layer is skipped; both outline layers only contain the valid entry
         assert_eq!(elements.len(), 2);
@@ -533,9 +557,10 @@ mod tests {
             ]),
         };
 
-        let (elements, _, _) = map_info
+        let elements = map_info
             .generate(RotationAngle::Deg0, &HashMap::new())
-            .unwrap();
+            .unwrap()
+            .elements;
         let path_classes = |index: usize| -> Vec<String> {
             elements[index]
                 .to_string()

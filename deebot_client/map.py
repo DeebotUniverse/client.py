@@ -294,7 +294,7 @@ class MapData:
             self._on_change()
 
     def set_rooms(self, map_id: str, rooms: list[Room]) -> None:
-        """Set rooms of a map, which are used for the colors."""
+        """Set rooms of a map, which are used for the labels and the colors."""
         # Sorted, so the image does not depend on the order the rooms were received
         rooms = sorted(rooms, key=lambda room: room.id)
         if rooms != self._rooms.get(map_id):

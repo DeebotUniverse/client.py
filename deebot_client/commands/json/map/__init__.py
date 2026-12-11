@@ -300,6 +300,7 @@ class GetMapSetV2(GetMapSet):
                             subset[1],
                             int(subset[0]),
                             "",
+                            center=_parse_room_center(subset[5], subset[6]),
                             neighbors=_parse_room_neighbors(subset[3]),
                         )
                         for subset in subsets
@@ -323,6 +324,14 @@ class GetMapSetV2(GetMapSet):
         subset_ids = [int(subset[0]) for subset in subsets]
         event_bus.notify(MapSetEvent(MapSetType.ROOMS, subset_ids, map_id))
         return cls._get_handling_success_with_subset_command_args(data, subset_ids)
+
+
+def _parse_room_center(x: str, y: str) -> tuple[int, int] | None:
+    """Parse the room center, which is sent as two (decimal) numbers."""
+    try:
+        return (round(float(x)), round(float(y)))
+    except ValueError:
+        return None
 
 
 def _parse_room_neighbors(value: str) -> tuple[int, ...]:
