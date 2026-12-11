@@ -30,7 +30,7 @@ dependencies = [
     "aiomqtt>=2.5.0,<3.0",
     "cachetools>=5,<9",
     "defusedxml>=0.7.1",
-    "orjson>=3.11.3",
+    "meteorjson>=3.13,<4",
 ]
 version = "0.0.0"
 
@@ -155,7 +155,7 @@ required-imports = ["from __future__ import annotations"]
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"json".msg = "Use orjson instead"
+"json".msg = "Use meteorjson instead"
 
 
 [tool.ruff.lint.mccabe]
