@@ -1,7 +1,7 @@
 use itertools::Itertools;
 use ordermap::OrderSet;
 use std::{collections::HashMap, sync::OnceLock};
-use svg::node::element::{Line, Pattern};
+use svg::node::element::{Circle, Line, Pattern};
 
 #[cfg(test)]
 use strum_macros::EnumIter;
@@ -11,6 +11,7 @@ use strum_macros::EnumIter;
 #[cfg_attr(test, derive(EnumIter))]
 pub(super) enum Definition {
     DiagonalStripes,
+    CarpetDots,
 }
 
 struct DefinitionEntry {
@@ -32,30 +33,52 @@ impl DefinitionEntry {
 fn get_definitions() -> &'static HashMap<Definition, DefinitionEntry> {
     static DEFINITIONS: OnceLock<HashMap<Definition, DefinitionEntry>> = OnceLock::new();
     DEFINITIONS.get_or_init(|| {
-        HashMap::from([(
-            Definition::DiagonalStripes,
-            DefinitionEntry::new("ds", |id| -> Box<dyn svg::node::Node> {
-                Box::new(
-                    Pattern::new()
-                        .set("id", id)
-                        .set("x", 0)
-                        .set("y", 0)
-                        .set("width", 2)
-                        .set("height", 2)
-                        .set("patternUnits", "userSpaceOnUse")
-                        .set("patternTransform", "rotate(45)")
-                        .add(
-                            Line::new()
-                                .set("x1", 0)
-                                .set("y1", 0)
-                                .set("x2", 0)
-                                .set("y2", 2)
-                                .set("stroke", "rgba(0, 0, 0, 0.2)")
-                                .set("stroke-width", 1),
-                        ),
-                )
-            }),
-        )])
+        HashMap::from([
+            (
+                Definition::CarpetDots,
+                DefinitionEntry::new("cd", |id| -> Box<dyn svg::node::Node> {
+                    Box::new(
+                        Pattern::new()
+                            .set("id", id)
+                            .set("width", 3)
+                            .set("height", 3)
+                            .set("patternUnits", "userSpaceOnUse")
+                            .set("patternTransform", "rotate(45)")
+                            .add(
+                                Circle::new()
+                                    .set("cx", 1.5)
+                                    .set("cy", 1.5)
+                                    .set("r", 0.55)
+                                    .set("fill", "rgba(0, 0, 0, 0.28)"),
+                            ),
+                    )
+                }),
+            ),
+            (
+                Definition::DiagonalStripes,
+                DefinitionEntry::new("ds", |id| -> Box<dyn svg::node::Node> {
+                    Box::new(
+                        Pattern::new()
+                            .set("id", id)
+                            .set("x", 0)
+                            .set("y", 0)
+                            .set("width", 2)
+                            .set("height", 2)
+                            .set("patternUnits", "userSpaceOnUse")
+                            .set("patternTransform", "rotate(45)")
+                            .add(
+                                Line::new()
+                                    .set("x1", 0)
+                                    .set("y1", 0)
+                                    .set("x2", 0)
+                                    .set("y2", 2)
+                                    .set("stroke", "rgba(0, 0, 0, 0.2)")
+                                    .set("stroke-width", 1),
+                            ),
+                    )
+                }),
+            ),
+        ])
     })
 }
 
@@ -86,6 +109,9 @@ pub(super) enum CSSClass {
     WallBase,
     VirtualWall,
     NoMoppingWall,
+
+    Furniture,
+    Carpet,
 }
 
 pub(super) const ROOM_COLORS: [CSSClass; 6] = [
@@ -214,6 +240,21 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
             (
                 CSSClass::NoMoppingWall,
                 css_entry!("m", "stroke: #ffa500; fill: #ffa50030"),
+            ),
+            (
+                CSSClass::Furniture,
+                css_entry!(
+                    "fi",
+                    "fill: #ffffff80; stroke: #00000066; stroke-width: 1; stroke-linejoin: round"
+                ),
+            ),
+            (
+                CSSClass::Carpet,
+                css_entry!(
+                    "ca",
+                    "fill: url(#cd); stroke: #00000040; stroke-width: 1; stroke-linejoin: round",
+                    Definition::CarpetDots
+                ),
             ),
         ])
     })

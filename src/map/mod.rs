@@ -9,6 +9,7 @@ use common::round;
 use map_info::MapInfo;
 use ordermap::OrderSet;
 use points::{Point, TracePoints, points_to_svg_path};
+use std::collections::HashMap;
 use style::{CSSClass, get_class_names, get_style, get_used_definitions};
 
 use super::util::decompress_base64_data;
@@ -23,6 +24,8 @@ use svg::{Document, Node};
 const PIXEL_WIDTH: f32 = 50.0;
 const ROUND_TO_DIGITS: usize = 3;
 const MAP_OFFSET: i16 = MAP_MAX_SIZE as i16 / 2;
+/// Furniture type used for carpets
+const FURNITURE_TYPE_CARPET: i32 = 20;
 
 #[inline]
 fn calc_point(x: f32, y: f32, rotation: RotationAngle) -> Point {
@@ -39,18 +42,17 @@ fn calc_point(x: f32, y: f32, rotation: RotationAngle) -> Point {
     }
 }
 
-fn get_svg_subset(subset: &MapSubset, rotation: RotationAngle) -> PyResult<(CSSClass, Path)> {
-    debug!("Adding subset: {subset:?}");
-
+/// Parse a list of comma separated coordinates (x1,y1,x2,y2,...) into points
+fn parse_coordinates(coordinates: &str, rotation: RotationAngle) -> Vec<Point> {
     // Estimate capacity: each point consists of an x and y coordinate, separated by commas.
     // So, the number of points is half the number of comma-separated values.
-    let num_coords = subset.coordinates.split(',').count();
+    let num_coords = coordinates.split(',').count();
     let mut points = Vec::with_capacity(num_coords / 2);
 
-    let mut numbers = subset.coordinates.split(',').filter_map(|s| {
+    let mut numbers = coordinates.split(',').filter_map(|s| {
         let s = s.trim_matches(|c: char| !c.is_numeric() && c != '-' && c != '.');
         if s.is_empty() {
-            debug!("Skipping empty coordinate in subset: {subset:?}");
+            debug!("Skipping empty coordinate in: {coordinates:?}");
             None
         } else {
             s.parse::<f32>().ok()
@@ -60,6 +62,13 @@ fn get_svg_subset(subset: &MapSubset, rotation: RotationAngle) -> PyResult<(CSSC
     while let (Some(x), Some(y)) = (numbers.next(), numbers.next()) {
         points.push(calc_point(x, y, rotation));
     }
+    points
+}
+
+fn get_svg_subset(subset: &MapSubset, rotation: RotationAngle) -> PyResult<(CSSClass, Path)> {
+    debug!("Adding subset: {subset:?}");
+
+    let points = parse_coordinates(&subset.coordinates, rotation);
 
     let css_key = match subset.set_type.as_str() {
         "vw" => CSSClass::VirtualWall,
@@ -69,10 +78,25 @@ fn get_svg_subset(subset: &MapSubset, rotation: RotationAngle) -> PyResult<(CSSC
     let css_obj = get_style(&css_key);
 
     let svg_object = points_to_svg_path(&points, points.len() > 2, false)
-        .unwrap()
+        .ok_or_else(|| PyValueError::new_err("Subset needs at least two points"))?
         .set("class", css_obj.class_name);
 
     Ok((css_key, svg_object))
+}
+
+/// Furniture (bed, sofa, carpet, ...) as outline, as the bot only knows the footprint
+fn get_svg_furniture(item: &Furniture, rotation: RotationAngle) -> Option<(CSSClass, Path)> {
+    let points = parse_coordinates(&item.coordinates, rotation);
+    if points.len() < 3 {
+        return None;
+    }
+    let css_key = if item.furniture_type == FURNITURE_TYPE_CARPET {
+        CSSClass::Carpet
+    } else {
+        CSSClass::Furniture
+    };
+    let path = points_to_svg_path(&points, true, false)?;
+    Some((css_key, path.set("class", get_style(&css_key).class_name)))
 }
 
 #[pyclass(from_py_object, eq, eq_int)]
@@ -162,6 +186,22 @@ struct Position {
     y: i32,
 }
 
+/// Room representation
+#[derive(FromPyObject, Debug)]
+struct Room {
+    id: u32,
+    /// Ids of the rooms next to this one
+    neighbors: Vec<u32>,
+}
+
+/// Furniture representation
+#[derive(FromPyObject, Debug)]
+struct Furniture {
+    #[pyo3(attribute("type"))]
+    furniture_type: i32,
+    coordinates: String,
+}
+
 #[inline]
 fn calc_point_in_viewbox(x: i32, y: i32, viewbox: &ViewBox, rotation: RotationAngle) -> Point {
     let point = calc_point(x as f32, y as f32, rotation);
@@ -201,12 +241,15 @@ impl MapData {
         })
     }
 
+    #[pyo3(signature = (subsets, positions, rotation, rooms=Vec::new(), furniture=Vec::new()))]
     fn generate_svg(
         &self,
         py: Python<'_>,
         subsets: Vec<MapSubset>,
         positions: Vec<Position>,
         rotation: RotationAngle,
+        rooms: Vec<Room>,
+        furniture: Vec<Furniture>,
     ) -> PyResult<Option<String>> {
         let mut defs = Definitions::new()
             .add(
@@ -266,7 +309,11 @@ impl MapData {
         let mut document = Document::new();
 
         // Create map from MapInfo, if exists, or generate background image
-        let viewbox = match self.map_info.borrow(py).generate(rotation) {
+        let neighbors: HashMap<u32, Vec<u32>> = rooms
+            .into_iter()
+            .map(|room| (room.id, room.neighbors))
+            .collect();
+        let viewbox = match self.map_info.borrow(py).generate(rotation, &neighbors) {
             Some((map_elements, viewbox, info_styles)) => {
                 // Append all map background elements to document
                 map_elements.into_iter().for_each(|e| document.append(e));
@@ -295,12 +342,32 @@ impl MapData {
             }
         };
 
+        let mut furniture_group = Group::new();
+        let mut has_furniture = false;
+        // Carpets first, as furniture can stand on them
+        for carpets in [true, false] {
+            for item in furniture
+                .iter()
+                .filter(|item| (item.furniture_type == FURNITURE_TYPE_CARPET) == carpets)
+            {
+                if let Some((css, path)) = get_svg_furniture(item, rotation) {
+                    styles.insert(css);
+                    furniture_group = furniture_group.add(path);
+                    has_furniture = true;
+                }
+            }
+        }
+
         // Add required definitions based on used CSS classes
         get_used_definitions(&styles)
             .into_iter()
             .for_each(|def| defs.append(def));
 
         document = document.add(defs).set("viewBox", viewbox.to_svg_viewbox());
+
+        if has_furniture {
+            document.append(furniture_group);
+        }
 
         if !subsets.is_empty() {
             let group_css = [CSSClass::WallBase, CSSClass::StrokeWidth2];
@@ -534,6 +601,43 @@ mod tests {
         };
         let result = get_svg_subset(&subset, RotationAngle::Deg0);
         assert!(result.is_err());
+    }
+
+    #[rstest]
+    #[case(
+        20,
+        "-100,100,100,100,100,-100,-100,-100",
+        Some("<path class=\"ca\" d=\"M-2-2h4v4h-4z\"/>")
+    )]
+    #[case(
+        8,
+        "-100,100,100,100,100,-100,-100,-100",
+        Some("<path class=\"fi\" d=\"M-2-2h4v4h-4z\"/>")
+    )]
+    // Not enough points for an area
+    #[case(8, "-100,100,100,100", None)]
+    #[case(8, "", None)]
+    fn test_get_svg_furniture(
+        #[case] furniture_type: i32,
+        #[case] coordinates: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        let item = Furniture {
+            furniture_type,
+            coordinates: coordinates.to_string(),
+        };
+        let result =
+            get_svg_furniture(&item, RotationAngle::Deg0).map(|(_, path)| path.to_string());
+        assert_eq!(result.as_deref(), expected);
+    }
+
+    #[test]
+    fn test_get_svg_subset_not_enough_points() {
+        let subset = MapSubset {
+            set_type: "vw".to_string(),
+            coordinates: "[100]".to_string(),
+        };
+        assert!(get_svg_subset(&subset, RotationAngle::Deg0).is_err());
     }
 
     #[rstest]
