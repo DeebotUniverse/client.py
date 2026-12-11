@@ -7,7 +7,7 @@ import time
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson
 
 from deebot_client.command import (
     Command,
@@ -85,7 +85,7 @@ class JsonCommandMqttP2P(JsonCommand, CommandMqttP2P, ABC):
     @classmethod
     def create_from_mqtt(cls, payload: str | bytes | bytearray) -> CommandMqttP2P:
         """Create a command from the mqtt data."""
-        payload_json = orjson.loads(payload)
+        payload_json = meteorjson.loads(payload)
         data = payload_json["body"]["data"]
         return cls._create_from_mqtt(data)
 
@@ -93,7 +93,7 @@ class JsonCommandMqttP2P(JsonCommand, CommandMqttP2P, ABC):
         self, event_bus: EventBus, response_payload: str | bytes | bytearray
     ) -> None:
         """Handle response received over the mqtt channel "p2p"."""
-        response = orjson.loads(response_payload)
+        response = meteorjson.loads(response_payload)
         self._handle_mqtt_p2p(event_bus, response)
 
     @abstractmethod
