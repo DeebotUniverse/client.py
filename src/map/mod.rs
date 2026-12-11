@@ -23,6 +23,9 @@ use svg::{Document, Node};
 const PIXEL_WIDTH: f32 = 50.0;
 const ROUND_TO_DIGITS: usize = 3;
 const MAP_OFFSET: i16 = MAP_MAX_SIZE as i16 / 2;
+/// Space around the map, so the icons of the bot and the charger are not cut at the border.
+/// The charger icon is the largest one and is about 10.4 units high.
+const VIEWBOX_PADDING: i16 = 11;
 
 #[inline]
 fn calc_point(x: f32, y: f32, rotation: RotationAngle) -> Point {
@@ -160,6 +163,15 @@ struct Position {
     position_type: PositionType,
     x: i32,
     y: i32,
+    /// Heading in degrees, counter-clockwise, 0 is along the x axis
+    a: i32,
+}
+
+/// Heading as clockwise SVG rotation in degrees, taking the map rotation into account
+#[inline]
+fn calc_heading(angle: i32, rotation: RotationAngle) -> i32 {
+    // The y axis of the SVG points down, so counter-clockwise becomes clockwise
+    (-angle + rotation as i32).rem_euclid(360)
 }
 
 #[inline]
@@ -240,6 +252,13 @@ impl MapData {
                             .set("stroke", "white")
                             .set("fill", "blue")
                             .set("stroke-width", 0.5),
+                    )
+                    // Arrow showing the heading, pointing along the x axis
+                    .add(
+                        Path::new()
+                            .set("fill", "#fff")
+                            .set("stroke", "none")
+                            .set("d", "M2.7 0L-1.3-2-.4 0-1.3 2z"),
                     ),
             )
             .add(
@@ -300,7 +319,9 @@ impl MapData {
             .into_iter()
             .for_each(|def| defs.append(def));
 
-        document = document.add(defs).set("viewBox", viewbox.to_svg_viewbox());
+        document = document
+            .add(defs)
+            .set("viewBox", viewbox.padded(VIEWBOX_PADDING).to_svg_viewbox());
 
         if !subsets.is_empty() {
             let group_css = [CSSClass::WallBase, CSSClass::StrokeWidth2];
@@ -363,6 +384,19 @@ impl ViewBox {
         }
     }
 
+    /// Return a viewbox, which is larger by the given padding on each side
+    #[inline]
+    fn padded(&self, padding: i16) -> Self {
+        ViewBox {
+            min_x: self.min_x - padding,
+            min_y: self.min_y - padding,
+            max_x: self.max_x + padding,
+            max_y: self.max_y + padding,
+            width: self.width + 2 * padding as u16,
+            height: self.height + 2 * padding as u16,
+        }
+    }
+
     #[inline]
     fn to_svg_viewbox(&self) -> String {
         format!(
@@ -395,12 +429,20 @@ fn get_svg_positions(
         let position = &positions[i];
         let pos = calc_point_in_viewbox(position.x, position.y, viewbox, rotation);
 
-        svg_positions.push(
-            Use::new()
-                .set("href", format!("#{}", position.position_type.svg_use_id()))
-                .set("x", pos.x)
-                .set("y", pos.y),
-        );
+        let svg_use = Use::new().set("href", format!("#{}", position.position_type.svg_use_id()));
+        svg_positions.push(match position.position_type {
+            // The bot is rotated to show its heading
+            PositionType::Deebot => svg_use.set(
+                "transform",
+                format!(
+                    "translate({} {}) rotate({})",
+                    pos.x,
+                    pos.y,
+                    calc_heading(position.a, rotation)
+                ),
+            ),
+            PositionType::Charger => svg_use.set("x", pos.x).set("y", pos.y),
+        });
     }
     svg_positions
 }
@@ -481,13 +523,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000}], RotationAngle::Deg0, "<use href=\"#d\" x=\"100\" y=\"500\"/>")]
-    #[case(&[Position{position_type:PositionType::Deebot, x:15000, y:15000}], RotationAngle::Deg0, "<use href=\"#d\" x=\"300\" y=\"-300\"/>")]
-    #[case(&[Position{position_type:PositionType::Charger, x:25000, y:55000}, Position{position_type:PositionType::Deebot, x:-5000, y:-50000}], RotationAngle::Deg0, "<use href=\"#d\" x=\"-100\" y=\"500\"/><use href=\"#c\" x=\"500\" y=\"-500\"/>")]
-    #[case(&[Position{position_type:PositionType::Deebot, x:-10000, y:10000}, Position{position_type:PositionType::Charger, x:50000, y:5000}], RotationAngle::Deg0, "<use href=\"#d\" x=\"-200\" y=\"-200\"/><use href=\"#c\" x=\"500\" y=\"-100\"/>")]
-    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000}], RotationAngle::Deg90, "<use href=\"#d\" x=\"-500\" y=\"100\"/>")]
-    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000}], RotationAngle::Deg180, "<use href=\"#d\" x=\"-100\" y=\"-500\"/>")]
-    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000}], RotationAngle::Deg270, "<use href=\"#d\" x=\"500\" y=\"-100\"/>")]
+    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000, a:0}], RotationAngle::Deg0, "<use href=\"#d\" transform=\"translate(100 500) rotate(0)\"/>")]
+    #[case(&[Position{position_type:PositionType::Deebot, x:15000, y:15000, a:90}], RotationAngle::Deg0, "<use href=\"#d\" transform=\"translate(300 -300) rotate(270)\"/>")]
+    #[case(&[Position{position_type:PositionType::Charger, x:25000, y:55000, a:44}, Position{position_type:PositionType::Deebot, x:-5000, y:-50000, a:-92}], RotationAngle::Deg0, "<use href=\"#d\" transform=\"translate(-100 500) rotate(92)\"/><use href=\"#c\" x=\"500\" y=\"-500\"/>")]
+    #[case(&[Position{position_type:PositionType::Deebot, x:-10000, y:10000, a:180}, Position{position_type:PositionType::Charger, x:50000, y:5000, a:0}], RotationAngle::Deg0, "<use href=\"#d\" transform=\"translate(-200 -200) rotate(180)\"/><use href=\"#c\" x=\"500\" y=\"-100\"/>")]
+    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000, a:0}], RotationAngle::Deg90, "<use href=\"#d\" transform=\"translate(-500 100) rotate(90)\"/>")]
+    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000, a:0}], RotationAngle::Deg180, "<use href=\"#d\" transform=\"translate(-100 -500) rotate(180)\"/>")]
+    #[case(&[Position{position_type:PositionType::Deebot, x:5000, y:-55000, a:0}], RotationAngle::Deg270, "<use href=\"#d\" transform=\"translate(500 -100) rotate(270)\"/>")]
     fn test_get_svg_positions(
         #[case] positions: &[Position],
         #[case] rotation: RotationAngle,
@@ -534,6 +576,60 @@ mod tests {
         };
         let result = get_svg_subset(&subset, RotationAngle::Deg0);
         assert!(result.is_err());
+    }
+
+    #[rstest]
+    // The heading of the bot is counter-clockwise, the SVG rotation is clockwise
+    #[case(0, RotationAngle::Deg0, 0)]
+    #[case(90, RotationAngle::Deg0, 270)]
+    #[case(-92, RotationAngle::Deg0, 92)]
+    #[case(0, RotationAngle::Deg90, 90)]
+    #[case(90, RotationAngle::Deg180, 90)]
+    #[case(0, RotationAngle::Deg270, 270)]
+    #[case(-450, RotationAngle::Deg0, 90)]
+    fn test_calc_heading(
+        #[case] angle: i32,
+        #[case] rotation: RotationAngle,
+        #[case] expected: i32,
+    ) {
+        assert_eq!(calc_heading(angle, rotation), expected);
+    }
+
+    #[test]
+    fn test_heading_matches_rotated_points() {
+        // A point one step ahead of the bot must be where the rotated icon points to
+        for rotation in [
+            RotationAngle::Deg0,
+            RotationAngle::Deg90,
+            RotationAngle::Deg180,
+            RotationAngle::Deg270,
+        ] {
+            for angle in [-135, -90, 0, 30, 90, 180] {
+                let rad = (angle as f32).to_radians();
+                let from = calc_point(0.0, 0.0, rotation);
+                let to = calc_point(rad.cos() * 5000.0, rad.sin() * 5000.0, rotation);
+                let expected = (to.y - from.y).atan2(to.x - from.x).to_degrees();
+                let diff = (expected - calc_heading(angle, rotation) as f32).rem_euclid(360.0);
+                assert!(
+                    diff < 0.5 || diff > 359.5,
+                    "angle {angle} rotation {rotation:?}: expected {expected}"
+                );
+            }
+        }
+    }
+
+    #[rstest]
+    #[case((-100, -100, 200, 150), 11, "-111 -111 222 172")]
+    #[case((0, 0, 1000, 1000), 0, "0 0 1000 1000")]
+    fn test_view_box_padded(
+        #[case] viewbox: (i16, i16, u16, u16),
+        #[case] padding: i16,
+        #[case] expected: &str,
+    ) {
+        let padded = tuple_2_view_box(viewbox).padded(padding);
+        assert_eq!(padded.to_svg_viewbox(), expected);
+        assert_eq!(padded.max_x - padded.min_x, padded.width as i16);
+        assert_eq!(padded.max_y - padded.min_y, padded.height as i16);
     }
 
     #[rstest]
