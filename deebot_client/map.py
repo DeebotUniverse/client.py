@@ -249,7 +249,8 @@ class MapData:
     def generate_svg(self) -> str | None:
         """Generate SVG image."""
         return self._data.generate_svg(
-            list(self._map_subsets.values()),
+            # Sorted, so the image does not depend on the order they were received
+            sorted(self._map_subsets.values(), key=lambda subset: subset.id),
             self._positions,
             self._rotation,
         )
