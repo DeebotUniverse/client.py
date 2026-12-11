@@ -86,6 +86,10 @@ pub(super) enum CSSClass {
     WallBase,
     VirtualWall,
     NoMoppingWall,
+
+    TracePath,
+    TraceCleaned,
+    TraceLine,
 }
 
 pub(super) const ROOM_COLORS: [CSSClass; 6] = [
@@ -214,6 +218,30 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
             (
                 CSSClass::NoMoppingWall,
                 css_entry!("m", "stroke: #ffa500; fill: #ffa50030"),
+            ),
+            (
+                // The trace path is defined once and used twice (cleaned area and line).
+                // The stroke is therefore taken from the element using it.
+                CSSClass::TracePath,
+                css_entry!(
+                    "t",
+                    "fill: none; stroke-width: inherit; vector-effect: inherit; stroke-linejoin: round; stroke-linecap: round"
+                ),
+            ),
+            (
+                // 34 trace units are 34 cm, which is about the width cleaned by the bot
+                CSSClass::TraceCleaned,
+                css_entry!(
+                    "tc",
+                    "stroke: #fff; stroke-opacity: 0.35; stroke-width: 34; vector-effect: none"
+                ),
+            ),
+            (
+                CSSClass::TraceLine,
+                css_entry!(
+                    "tl",
+                    "stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke"
+                ),
             ),
         ])
     })
