@@ -529,6 +529,39 @@ mod tests {
     }
 
     #[test]
+    fn test_generate_room_centers() {
+        let entry = |id, offset: f32| MapInfoTypeDataEntry {
+            id,
+            points: [(0.0, 0.0), (5000.0, 0.0), (5000.0, 5000.0)]
+                .iter()
+                .map(|(x, y)| Point {
+                    x: x + offset,
+                    y: *y,
+                    connected: true,
+                })
+                .collect(),
+            close_path: true,
+        };
+        let map_info = MapInfo {
+            data: HashMap::from([
+                (
+                    MapInfoType::Room,
+                    // Entries without id have no center
+                    vec![entry(Some(3), 0.0), entry(None, 10000.0)],
+                ),
+                // The outline is needed for the viewbox
+                (MapInfoType::Outline, vec![entry(None, 0.0)]),
+            ]),
+        };
+
+        let room_centers = map_info
+            .generate(RotationAngle::Deg0, &HashMap::new())
+            .unwrap()
+            .room_centers;
+        assert_eq!(room_centers, HashMap::from([(3, (50.0, -50.0))]));
+    }
+
+    #[test]
     fn test_generate_same_room_color_in_all_layers() {
         let entry = |id| MapInfoTypeDataEntry {
             id,
