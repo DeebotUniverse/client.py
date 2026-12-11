@@ -900,6 +900,7 @@ dependencies = [
  "rand_core",
  "sha2",
  "signature",
+ "spki",
  "zeroize",
 ]
 
