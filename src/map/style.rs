@@ -86,6 +86,8 @@ pub(super) enum CSSClass {
     WallBase,
     VirtualWall,
     NoMoppingWall,
+
+    RoomLabels,
 }
 
 pub(super) const ROOM_COLORS: [CSSClass; 6] = [
@@ -214,6 +216,13 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
             (
                 CSSClass::NoMoppingWall,
                 css_entry!("m", "stroke: #ffa500; fill: #ffa50030"),
+            ),
+            (
+                CSSClass::RoomLabels,
+                css_entry!(
+                    "l",
+                    "font: 600 5px sans-serif; text-anchor: middle; dominant-baseline: central; fill: #2b2b2b; stroke: #fff; stroke-width: 1.4; stroke-opacity: 0.75; stroke-linejoin: round; paint-order: stroke"
+                ),
             ),
         ])
     })
