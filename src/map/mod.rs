@@ -9,6 +9,7 @@ use common::round;
 use map_info::MapInfo;
 use ordermap::OrderSet;
 use points::{Point, TracePoints, points_to_svg_path};
+use std::collections::HashMap;
 use style::{CSSClass, get_class_names, get_style, get_used_definitions};
 
 use super::util::decompress_base64_data;
@@ -162,6 +163,14 @@ struct Position {
     y: i32,
 }
 
+/// Room representation
+#[derive(FromPyObject, Debug)]
+struct Room {
+    id: u32,
+    /// Ids of the rooms next to this one
+    neighbors: Vec<u32>,
+}
+
 #[inline]
 fn calc_point_in_viewbox(x: i32, y: i32, viewbox: &ViewBox, rotation: RotationAngle) -> Point {
     let point = calc_point(x as f32, y as f32, rotation);
@@ -201,12 +210,14 @@ impl MapData {
         })
     }
 
+    #[pyo3(signature = (subsets, positions, rotation, rooms=Vec::new()))]
     fn generate_svg(
         &self,
         py: Python<'_>,
         subsets: Vec<MapSubset>,
         positions: Vec<Position>,
         rotation: RotationAngle,
+        rooms: Vec<Room>,
     ) -> PyResult<Option<String>> {
         let mut defs = Definitions::new()
             .add(
@@ -266,7 +277,11 @@ impl MapData {
         let mut document = Document::new();
 
         // Create map from MapInfo, if exists, or generate background image
-        let viewbox = match self.map_info.borrow(py).generate(rotation) {
+        let neighbors: HashMap<u32, Vec<u32>> = rooms
+            .into_iter()
+            .map(|room| (room.id, room.neighbors))
+            .collect();
+        let viewbox = match self.map_info.borrow(py).generate(rotation, &neighbors) {
             Some((map_elements, viewbox, info_styles)) => {
                 // Append all map background elements to document
                 map_elements.into_iter().for_each(|e| document.append(e));
