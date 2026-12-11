@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock, call
 
-import orjson
+import meteorjson
 from testfixtures import LogCapture
 
 from deebot_client.event_bus import EventBus
@@ -94,13 +94,13 @@ async def assert_set_command(
             "msg": "fail",
         }
     )
-    command.handle_mqtt_p2p(event_bus, orjson.dumps(json_data))
+    command.handle_mqtt_p2p(event_bus, meteorjson.dumps(json_data))
     event_bus.notify.assert_called_once_with(firmware_event)
 
     event_bus.reset_mock()
     # Success
     data, firmware_event = get_message_json(get_success_body())
-    command.handle_mqtt_p2p(event_bus, orjson.dumps(data))
+    command.handle_mqtt_p2p(event_bus, meteorjson.dumps(data))
     if not isinstance(expected_get_command_events, Sequence):
         expected_events = [firmware_event, expected_get_command_events]
     else:
@@ -109,7 +109,7 @@ async def assert_set_command(
     event_bus.notify.assert_has_calls([call(x) for x in expected_events])
     assert event_bus.notify.call_count == len(expected_events)
 
-    payload = orjson.dumps({"body": {"data": args}})
+    payload = meteorjson.dumps({"body": {"data": args}})
     mqtt_command = command.create_from_mqtt(payload)
     assert mqtt_command == command
 

@@ -10,7 +10,7 @@ import pkgutil
 import time
 
 import aiohttp
-import orjson
+import meteorjson
 
 from deebot_client import hardware
 from deebot_client.api_client import ApiClient
@@ -29,7 +29,7 @@ def _save_file(name: str, data: dict[str, list[str]]) -> None:
     path = Path("similarity_output")
     path.mkdir(exist_ok=True)
     with path.joinpath(name).open("w") as f:
-        f.write(orjson.dumps(data, option=orjson.OPT_INDENT_2).decode("utf-8"))
+        f.write(meteorjson.dumps(data, option=meteorjson.OPT_INDENT_2).decode("utf-8"))
 
 
 def _add_models_by_similarity(models: list[str]) -> None:
