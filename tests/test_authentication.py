@@ -255,6 +255,13 @@ async def test_authenticator_authenticate(rest_config: RestConfiguration) -> Non
             "https://gl-it-api.ecovacs.com",
             "https://gl-it-openapi.ecovacs.com",
         ),
+        (
+            "RU",
+            None,
+            "https://portal-ru.ecouser.net",
+            "https://gl-ru-api.ecovacs.com",
+            "https://gl-ru-openapi.ecovacs.com",
+        ),
     ],
 )
 def test_config_override_rest_url(

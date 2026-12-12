@@ -212,7 +212,7 @@ COUNTRIES_TO_CONTINENTS = {
     "RE": "ww",
     "RO": "eu",
     "RS": "eu",
-    "RU": "eu",
+    "RU": "ru",  # RU data center, see mrbungle64/ecovacs-deebot.js#613
     "RW": "ww",
     "SA": "as",
     "SB": "ww",
