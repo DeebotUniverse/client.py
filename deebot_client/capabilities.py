@@ -241,7 +241,8 @@ class CapabilityStation:
         [bool | None, auto_empty.Frequency | str | None],
         auto_empty.Frequency,
     ]
-    state: CapabilityEvent[StationEvent]
+    # Older auto-empty stations (e.g. DEEBOT N8 series) do not report a state
+    state: CapabilityEvent[StationEvent] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

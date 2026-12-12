@@ -246,8 +246,51 @@ async def test_get_static_device_info(
                 WaterAmountEvent: [GetWaterInfo()],
             },
         ),
+        (
+            "snxbvc",
+            {
+                AdvancedModeEvent: [GetAdvancedMode()],
+                AutoEmptyEvent: [GetAutoEmpty()],
+                AvailabilityEvent: [GetBattery(is_available_check=True)],
+                BatteryEvent: [GetBattery()],
+                CachedMapInfoEvent: [GetCachedMapInfo()],
+                CarpetAutoFanBoostEvent: [GetCarpetAutoFanBoost()],
+                CleanCountEvent: [GetCleanCount()],
+                CleanLogEvent: [GetCleanLogs()],
+                CleanPreferenceEvent: [GetCleanPreference()],
+                ContinuousCleaningEvent: [GetContinuousCleaning()],
+                CustomCommandEvent: [],
+                ErrorEvent: [GetError()],
+                FanSpeedEvent: [GetFanSpeed()],
+                LifeSpanEvent: [
+                    GetLifeSpan(
+                        [
+                            LifeSpan.BRUSH,
+                            LifeSpan.FILTER,
+                            LifeSpan.SIDE_BRUSH,
+                            LifeSpan.UNIT_CARE,
+                        ]
+                    )
+                ],
+                MajorMapEvent: [GetMajorMap()],
+                MapChangedEvent: [],
+                MapTraceEvent: [GetMapTrace()],
+                MopAttachedEvent: [GetWaterInfo()],
+                MultimapStateEvent: [GetMultimapState()],
+                NetworkInfoEvent: [GetNetInfo()],
+                PositionsEvent: [GetPos()],
+                ReportStatsEvent: [],
+                RoomsEvent: [GetCachedMapInfo()],
+                StateEvent: [GetChargeState(), GetCleanInfo()],
+                StatsEvent: [GetStats()],
+                TotalStatsEvent: [GetTotalStats()],
+                TrueDetectEvent: [GetTrueDetect()],
+                VolumeEvent: [GetVolume()],
+                WaterAmountEvent: [GetWaterInfo()],
+            },
+        ),
     ],
-    ids=["5xu9h3", "itk04l", "yna5xi", "p95mgv"],
+    ids=["5xu9h3", "itk04l", "yna5xi", "p95mgv", "snxbvc"],
 )
 async def test_capabilities_event_extraction(
     class_: str, expected: dict[type[Event], list[Command]]

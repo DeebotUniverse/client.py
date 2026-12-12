@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
-from deebot_client.commands.json.auto_empty import GetAutoEmpty, SetAutoEmpty
+from deebot_client.commands import StationAction
+from deebot_client.commands.json.auto_empty import (
+    AutoEmptyStationAction,
+    GetAutoEmpty,
+    SetAutoEmpty,
+)
+from deebot_client.event_bus import EventBus
 from deebot_client.events.auto_empty import AutoEmptyEvent, Frequency
+from deebot_client.message import HandlingState
 from tests.helpers import (
     get_request_json,
     get_success_body,
@@ -42,6 +50,16 @@ from . import assert_command, assert_execute_command
         (
             {"enable": 1, "frequency": "smart"},
             AutoEmptyEvent(True, Frequency.SMART),
+        ),
+        (
+            # DEEBOT N8 PRO (snxbvc) includes the station status
+            {"status": 0, "enable": 1, "frequency": "auto"},
+            AutoEmptyEvent(True, Frequency.AUTO),
+        ),
+        (
+            # DEEBOT T9+ (um2ywg) has no frequency
+            {"status": 0, "enable": 1},
+            AutoEmptyEvent(True, None),
         ),
     ],
 )
@@ -119,3 +137,38 @@ async def test_SetAutoEmpty(
     """Test SetAutoEmpty."""
     command = SetAutoEmpty(enabled, frequency)
     await assert_execute_command(command, args)
+
+
+@pytest.mark.parametrize(
+    ("body", "refresh"),
+    [
+        ({"code": 0, "msg": "ok"}, True),
+        ({"code": 500, "msg": "fail"}, False),
+    ],
+)
+def test_SetAutoEmpty_requests_refresh(body: dict[str, Any], refresh: bool) -> None:
+    """Test SetAutoEmpty requests a refresh, as some models send no onAutoEmpty."""
+    event_bus = Mock(spec_set=EventBus)
+    result = SetAutoEmpty._handle_body(event_bus, body)
+
+    assert (result.state == HandlingState.SUCCESS) is refresh
+    if refresh:
+        event_bus.request_refresh.assert_called_once_with(AutoEmptyEvent)
+    else:
+        event_bus.request_refresh.assert_not_called()
+
+
+async def test_AutoEmptyStationAction() -> None:
+    """Test AutoEmptyStationAction."""
+    command = AutoEmptyStationAction(StationAction.EMPTY_DUSTBIN)
+    await assert_execute_command(command, {"act": "start"})
+
+
+@pytest.mark.parametrize(
+    "action",
+    [StationAction.DRY_MOP, StationAction.CLEAN_BASE, StationAction.WASH_MOP],
+)
+def test_AutoEmptyStationAction_unsupported(action: StationAction) -> None:
+    """Test AutoEmptyStationAction with unsupported actions."""
+    with pytest.raises(ValueError, match="is not supported"):
+        AutoEmptyStationAction(action)
