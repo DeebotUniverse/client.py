@@ -120,7 +120,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
       - name: Rust format
         uses: actions-rust-lang/rustfmt@4066006ec54a31931b9b1fddfd38f2fdf2d27143 # v1.1.2
-      - uses: clechasseur/rs-clippy-check@1f566b8b39778a3778838ac8350a1c1effd7b91c # v6.1.2
+      - uses: clechasseur/rs-clippy-check@84e5f3ef2abf9165cee0ec59f0776c61137f9cbc # v6.1.3
         with:
           args: --all-features
 
