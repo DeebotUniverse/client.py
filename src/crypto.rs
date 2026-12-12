@@ -10,13 +10,11 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rsa::pkcs8::spki::SubjectPublicKeyInfoRef;
 use rsa::pkcs8::spki::der::Decode;
-use rsa::rand_core::OsRng;
 use rsa::traits::PublicKeyParts;
-use rsa::{Pkcs1v15Encrypt, RsaPublicKey};
 use sha2::Sha256;
 
 enum Key {
-    Rsa(RsaPublicKey),
+    Rsa(rsa::PublicKey),
     P256(p256::PublicKey),
 }
 
@@ -26,17 +24,16 @@ impl Key {
         let spki = SubjectPublicKeyInfoRef::from_der(data).map_err(|e| e.to_string())?;
         let oid = spki.algorithm.oid;
         if oid == rsa::pkcs1::ALGORITHM_OID {
-            return RsaPublicKey::try_from(spki)
+            return rsa::PublicKey::try_from(spki)
                 .map(Self::Rsa)
                 .map_err(|e| e.to_string());
         }
-        // rsa and p256 depend on different const-oid versions, so compare the DER encoding
-        if oid.as_bytes() != p256::elliptic_curve::ALGORITHM_OID.as_bytes() {
+        if oid != p256::elliptic_curve::ALGORITHM_OID {
             return Err(format!("unsupported key algorithm {oid}"));
         }
 
         let curve = spki.algorithm.parameters_oid().map_err(|e| e.to_string())?;
-        if curve.as_bytes() != NistP256::OID.as_bytes() {
+        if curve != NistP256::OID {
             return Err(format!("unsupported elliptic curve {curve}"));
         }
         let public_key = spki
@@ -108,9 +105,7 @@ impl PyPublicKey {
     /// Encrypt data with PKCS#1 v1.5 padding (RSA) or ECIES (EC).
     fn encrypt(&self, data: &[u8]) -> PyResult<Vec<u8>> {
         match &self.key {
-            Key::Rsa(key) => key
-                .encrypt(&mut OsRng, Pkcs1v15Encrypt, data)
-                .map_err(|e| e.to_string()),
+            Key::Rsa(key) => key.pkcs1v15_encrypt(data).map_err(|e| e.to_string()),
             Key::P256(key) => ecies_encrypt(key, data),
         }
         .map_err(PyValueError::new_err)
