@@ -12,6 +12,7 @@ from deebot_client.util.continents import COUNTRIES_TO_CONTINENTS, get_continent
         ("IT", "eu"),
         ("DE", "eu"),
         ("US", "na"),
+        ("RU", "ru"),
         ("", "ww"),
         ("XX", "ww"),
     ],

@@ -356,6 +356,7 @@ async def test_mqtt_task_exceptions(
         ("IT", "mqtt://localhost:8080", "localhost", 8080, False),
         ("IT", "mqtts://localhost", "localhost", 8883, True),
         ("IT", "mqtts://localhost:443", "localhost", 443, True),
+        ("RU", None, "mq-ru.ecouser.net", 443, True),
     ],
 )
 @pytest.mark.parametrize("device_id", ["test", "123"])
