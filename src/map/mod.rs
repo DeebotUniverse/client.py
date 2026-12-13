@@ -321,12 +321,7 @@ impl MapData {
                 viewbox
             }
             _ => {
-                if let Some((base64_image, viewbox)) =
-                    self.background_image
-                        .borrow(py)
-                        .generate()
-                        .map_err(|err| PyValueError::new_err(err.to_string()))?
-                {
+                if let Some((base64_image, viewbox)) = self.background_image.borrow(py).generate() {
                     let image = Image::new()
                         .set("x", viewbox.min_x)
                         .set("y", viewbox.min_y)

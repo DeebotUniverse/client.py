@@ -48,7 +48,7 @@ impl BackgroundImage {
         }
     }
 
-    pub(super) fn generate(&self) -> Result<ImageGenrationType, Box<dyn std::error::Error>> {
+    pub(super) fn generate(&self) -> ImageGenrationType {
         let mut image = GrayImage::new(MAP_MAX_SIZE.into(), MAP_MAX_SIZE.into());
         let mut min_x = u16::MAX;
         let mut min_y = u16::MAX;
@@ -93,7 +93,7 @@ impl BackgroundImage {
             }
         }
         if min_x == u16::MAX || min_y == u16::MAX || max_x == 0 || max_y == 0 {
-            return Ok(None);
+            return None;
         }
 
         let view_box = ViewBox::new(min_x, min_y, max_x, max_y);
@@ -125,10 +125,7 @@ impl BackgroundImage {
             writer.write_image_data(image.as_ref()).unwrap();
         }
 
-        Ok(Some((
-            general_purpose::STANDARD.encode(&png_data),
-            view_box,
-        )))
+        Some((general_purpose::STANDARD.encode(&png_data), view_box))
     }
 }
 
