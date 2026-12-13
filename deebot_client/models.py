@@ -50,6 +50,8 @@ class Room:
     name: str
     id: int
     coordinates: str
+    # Ids of the rooms next to this one
+    neighbors: tuple[int, ...] = ()
 
 
 @unique
