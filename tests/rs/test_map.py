@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+from compression import zstd
+
 import pytest
 from testfixtures import LogCapture
 
@@ -92,6 +95,25 @@ def test_MapData_map_piece_crc32_indicates_update_invalid() -> None:
             "Index out of bounds; index:1000, crc32:1",
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_error"),
+    [
+        ("invalid_base64", "Invalid symbol 95, offset 7."),
+        ("", "Invalid 7z compressed data"),
+        (
+            base64.b64encode(zstd.compress(b"no json")).decode(),
+            "Invalid map info: expected ident at line 1 column 2",
+        ),
+    ],
+    ids=["invalid_base64", "invalid_compression", "invalid_json"],
+)
+def test_MapData_map_info_set_invalid(value: str, expected_error: str) -> None:
+    """Test invalid MapData.map_info.set."""
+    map_data = MapData()
+    with pytest.raises(ValueError, match=expected_error):
+        map_data.map_info.set(value)
 
 
 def test_PositionType_eq() -> None:

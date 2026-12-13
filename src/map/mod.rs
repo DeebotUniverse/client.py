@@ -8,7 +8,7 @@ use background_image::{BackgroundImage, MAP_MAX_SIZE};
 use common::round;
 use map_info::MapInfo;
 use ordermap::OrderSet;
-use points::{Point, TracePoints, points_to_svg_path};
+use points::{Point, TRACE_PATH_ID, TracePoints, points_to_svg_path};
 use style::{CSSClass, get_class_names, get_style, get_used_definitions};
 
 use super::util::decompress_base64_data;
@@ -274,12 +274,7 @@ impl MapData {
                 viewbox
             }
             _ => {
-                if let Some((base64_image, viewbox)) =
-                    self.background_image
-                        .borrow(py)
-                        .generate()
-                        .map_err(|err| PyValueError::new_err(err.to_string()))?
-                {
+                if let Some((base64_image, viewbox)) = self.background_image.borrow(py).generate() {
                     let image = Image::new()
                         .set("x", viewbox.min_x)
                         .set("y", viewbox.min_y)
@@ -294,6 +289,17 @@ impl MapData {
                 }
             }
         };
+
+        let trace = self.trace_points.borrow(py).get_path(rotation);
+        let has_trace = trace.is_some();
+        if let Some(trace) = trace {
+            styles.extend([
+                CSSClass::TracePath,
+                CSSClass::TraceCleaned,
+                CSSClass::TraceLine,
+            ]);
+            defs.append(trace);
+        }
 
         // Add required definitions based on used CSS classes
         get_used_definitions(&styles)
@@ -314,8 +320,15 @@ impl MapData {
             }
             document.append(group);
         }
-        if let Some(trace) = self.trace_points.borrow(py).get_path(rotation) {
-            document.append(trace);
+        if has_trace {
+            // Cleaned area below the line
+            for css in [CSSClass::TraceCleaned, CSSClass::TraceLine] {
+                document.append(
+                    Use::new()
+                        .set("href", format!("#{TRACE_PATH_ID}"))
+                        .set("class", get_style(&css).class_name),
+                );
+            }
         }
         for position in get_svg_positions(&positions, &viewbox, rotation) {
             document.append(position);
