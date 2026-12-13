@@ -9,7 +9,7 @@ use common::round;
 use map_info::MapInfo;
 use ordermap::OrderSet;
 use points::{Point, TracePoints, points_to_svg_path};
-use style::{CSSClass, get_class_names, get_style, get_used_definitions};
+use style::{CSSClass, get_class_names, get_style, get_stylesheet, get_used_definitions};
 
 use super::util::decompress_base64_data;
 use log::debug;
@@ -274,12 +274,7 @@ impl MapData {
                 viewbox
             }
             _ => {
-                if let Some((base64_image, viewbox)) =
-                    self.background_image
-                        .borrow(py)
-                        .generate()
-                        .map_err(|err| PyValueError::new_err(err.to_string()))?
-                {
+                if let Some((base64_image, viewbox)) = self.background_image.borrow(py).generate() {
                     let image = Image::new()
                         .set("x", viewbox.min_x)
                         .set("y", viewbox.min_y)
@@ -321,17 +316,7 @@ impl MapData {
             document.append(position);
         }
 
-        let mut style_string = String::new();
-        for k in styles {
-            let css = get_style(&k);
-            style_string.push_str(css.identifier);
-            style_string.push('{');
-            style_string.push_str(css.value);
-            style_string.push('}');
-        }
-
-        let style = Style::new(style_string);
-        document.append(style);
+        document.append(Style::new(get_stylesheet(&styles)));
 
         Ok(Some(document.to_string().replace('\n', "")))
     }

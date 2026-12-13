@@ -103,6 +103,7 @@ macro_rules! css_entry {
             value: $value,
             class_name: $class_name,
             required_def: Some($required_def),
+            dark_value: None,
             identifier: concat!(".", $class_name),
         }
     };
@@ -111,6 +112,7 @@ macro_rules! css_entry {
             value: $value,
             class_name: $class_name,
             required_def: None,
+            dark_value: None,
             identifier: concat!(".", $class_name),
         }
     };
@@ -138,13 +140,14 @@ macro_rules! room_num {
 }
 
 macro_rules! room_color_entry {
-    ($variant:ident, $color:literal) => {
+    ($variant:ident, $color:literal, $dark_color:literal) => {
         (
             CSSClass::$variant,
             CSSEntry {
                 class_name: concat!("r", room_num!($variant)),
                 value: concat!("fill: ", $color),
                 required_def: None,
+                dark_value: Some(concat!("fill: ", $dark_color)),
                 identifier: concat!(".", "r", room_num!($variant)),
             },
         )
@@ -162,6 +165,7 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
                     value: "stroke-width: 1.5; vector-effect: non-scaling-stroke",
                     class_name: "path",
                     required_def: None,
+                    dark_value: None,
                 },
             ),
             (CSSClass::FillNone, css_entry!("f", "fill: none")),
@@ -171,6 +175,7 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
                     class_name: "s2",
                     value: "stroke-width: 2",
                     required_def: None,
+                    dark_value: None,
                     identifier: ".s2 path",
                 },
             ),
@@ -180,10 +185,17 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
                     class_name: "o",
                     value: "stroke: #666666; stroke-linecap: round; stroke-linejoin: round",
                     required_def: None,
+                    dark_value: Some("stroke: #a9afb8"),
                     identifier: ".o path",
                 },
             ),
-            (CSSClass::RoomUnknown, css_entry!("u", "fill: #edf3fb")),
+            (
+                CSSClass::RoomUnknown,
+                CSSEntry {
+                    dark_value: Some("fill: #3b4350"),
+                    ..css_entry!("u", "fill: #edf3fb")
+                },
+            ),
             (
                 CSSClass::RoomUnreachable,
                 css_entry!(
@@ -192,18 +204,19 @@ fn get_styles() -> &'static HashMap<CSSClass, CSSEntry> {
                     Definition::DiagonalStripes
                 ),
             ),
-            room_color_entry!(RoomColor0, "#a2bce7"),
-            room_color_entry!(RoomColor1, "#ecd099"),
-            room_color_entry!(RoomColor2, "#9bd4da"),
-            room_color_entry!(RoomColor3, "#ecc6c9"),
-            room_color_entry!(RoomColor4, "#d7bce3"),
-            room_color_entry!(RoomColor5, "#c3e2b6"),
+            room_color_entry!(RoomColor0, "#a2bce7", "#5f7fb8"),
+            room_color_entry!(RoomColor1, "#ecd099", "#b08f4d"),
+            room_color_entry!(RoomColor2, "#9bd4da", "#4f9aa2"),
+            room_color_entry!(RoomColor3, "#ecc6c9", "#b47a80"),
+            room_color_entry!(RoomColor4, "#d7bce3", "#9273a6"),
+            room_color_entry!(RoomColor5, "#c3e2b6", "#739a63"),
             (
                 CSSClass::WallBase,
                 CSSEntry {
                     class_name: "w",
                     value: "stroke-dasharray: 4",
                     required_def: None,
+                    dark_value: None,
                     identifier: ".w path",
                 },
             ),
@@ -234,8 +247,35 @@ pub(super) struct CSSEntry {
     pub class_name: &'static str,
     pub value: &'static str,
     pub required_def: Option<Definition>,
+    /// Value used instead, when the viewer prefers a dark color scheme
+    pub dark_value: Option<&'static str>,
 
     pub identifier: &'static str,
+}
+
+/// Build the content of the style element for the given classes
+pub(super) fn get_stylesheet(css_classes: &OrderSet<CSSClass>) -> String {
+    let mut light = String::new();
+    let mut dark = String::new();
+    for css_class in css_classes {
+        let css = get_style(css_class);
+        light.push_str(css.identifier);
+        light.push('{');
+        light.push_str(css.value);
+        light.push('}');
+        if let Some(dark_value) = css.dark_value {
+            dark.push_str(css.identifier);
+            dark.push('{');
+            dark.push_str(dark_value);
+            dark.push('}');
+        }
+    }
+    if !dark.is_empty() {
+        light.push_str("@media (prefers-color-scheme: dark){");
+        light.push_str(&dark);
+        light.push('}');
+    }
+    light
 }
 
 pub(super) fn get_used_definitions(
@@ -255,6 +295,18 @@ mod tests {
 
     use super::*;
     use strum::IntoEnumIterator;
+
+    #[test]
+    fn test_get_stylesheet() {
+        let css = OrderSet::from([CSSClass::FillNone, CSSClass::RoomColor0]);
+        assert_eq!(
+            get_stylesheet(&css),
+            ".f{fill: none}.r0{fill: #a2bce7}@media (prefers-color-scheme: dark){.r0{fill: #5f7fb8}}"
+        );
+        // No media query without dark values
+        let css = OrderSet::from([CSSClass::FillNone]);
+        assert_eq!(get_stylesheet(&css), ".f{fill: none}");
+    }
 
     #[test]
     fn test_get_styles_has_all_members() {

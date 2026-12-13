@@ -406,4 +406,24 @@ mod tests {
             assert_eq!(element.to_string().matches("<path").count(), 1);
         }
     }
+
+    #[test]
+    fn test_process_outline_entries_skips_invalid_points() {
+        let data = vec!["1;a,b;1,2;3".to_string()];
+        let outlines = process_map_info_outline_entries(&data);
+
+        assert_eq!(outlines.len(), 1);
+        // only the valid point and the point closing the path remain
+        let points: Vec<(f32, f32)> = outlines[0].points.iter().map(|p| (p.x, p.y)).collect();
+        assert_eq!(points, vec![(1.0, 2.0), (1.0, 2.0)]);
+    }
+
+    #[test]
+    fn test_process_room_entries_skips_rooms_with_less_than_three_points() {
+        let data = vec!["1;0,0;10,0".to_string(), "2;0,0;10,0;10,10".to_string()];
+        let rooms = process_map_info_room_entries(&data);
+
+        assert_eq!(rooms.len(), 1);
+        assert_eq!(rooms[0].points.len(), 3);
+    }
 }
