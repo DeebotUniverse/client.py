@@ -411,6 +411,23 @@ async def test_latest_map_is_drawn_when_no_map_is_in_use(
     assert map_data._drawn_map_id == "2"
 
 
+async def test_same_active_map_does_not_mark_map_as_changed(
+    event_bus: EventBus,
+) -> None:
+    """Test the map is only marked as changed, when the active map is different."""
+    map_data = MapData(event_bus)
+    map_data.set_active_map("1")
+    assert _changed(map_data)
+
+    map_data.reset_changed()
+    map_data.set_active_map("1")
+    assert not _changed(map_data)
+
+    map_data.set_active_map("2")
+    assert _changed(map_data)
+    assert map_data._drawn_map_id == "2"
+
+
 def _room_subset(room: Room) -> MapSubsetEvent:
     return MapSubsetEvent(
         id=room.id,
