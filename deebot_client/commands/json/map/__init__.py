@@ -129,7 +129,7 @@ class GetMapSet(JsonCommandWithMessageHandling, MessageBodyDataDict):
 class GetMapSubSet(JsonCommandWithMessageHandling, MessageBodyDataDict):
     """Get map subset command."""
 
-    _ROOM_NUM_TO_NAME = MappingProxyType(
+    ROOM_NUM_TO_NAME = MappingProxyType(
         {
             0: "Default",
             1: "Living Room",
@@ -189,7 +189,7 @@ class GetMapSubSet(JsonCommandWithMessageHandling, MessageBodyDataDict):
 
             if not name and (subtype := data.get("subtype", data.get("subType"))):
                 try:
-                    name = cls._ROOM_NUM_TO_NAME.get(int(subtype), None)
+                    name = cls.ROOM_NUM_TO_NAME.get(int(subtype), None)
                 except ValueError:
                     _LOGGER.warning("Subtype is not a number", exc_info=True)
                     return HandlingResult.analyse()
@@ -264,6 +264,36 @@ class GetMapSetV2(GetMapSet):
 
         return HandlingResult.analyse()
 
+    @staticmethod
+    def _get_room_names(subsets: list[list[str]]) -> list[str]:
+        """Get the room names, falling back to the room type for unnamed rooms.
+
+        Rooms, which keep the default name of the app, have an empty name.
+        The app shows a name for the room type (icon number) instead, which uses
+        the same numbering as the subtype of GetMapSubSet.
+        Duplicate default names get a number suffix, like the app does.
+        """
+        names: list[str] = []
+        used: dict[str, int] = {}
+        for subset in subsets:
+            if name := subset[1].strip():
+                names.append(name)
+                continue
+
+            try:
+                default_name = GetMapSubSet.ROOM_NUM_TO_NAME.get(int(subset[2]))
+            except ValueError:
+                default_name = None
+
+            if default_name is None or default_name == "Default":
+                names.append(f"Room {subset[0]}")
+                continue
+
+            used[default_name] = used.get(default_name, 0) + 1
+            count = used[default_name]
+            names.append(default_name if count == 1 else f"{default_name} {count}")
+        return names
+
     @classmethod
     def _handle_rooms_subsets(
         cls,
@@ -294,7 +324,13 @@ class GetMapSetV2(GetMapSet):
             # coordinates are sent in the MapInfo_V2 message
             event_bus.notify(
                 RoomsEvent(
-                    map_id, [Room(subset[1], int(subset[0]), "") for subset in subsets]
+                    map_id,
+                    [
+                        Room(name, int(subset[0]), "")
+                        for subset, name in zip(
+                            subsets, cls._get_room_names(subsets), strict=True
+                        )
+                    ],
                 )
             )
 
