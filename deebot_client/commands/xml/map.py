@@ -21,6 +21,38 @@ if TYPE_CHECKING:
 
     from deebot_client.event_bus import EventBus
 
+# XML bots call rooms "spot areas" and use "sa" instead of "ar"
+_XML_MAP_SET_TYPE_ROOMS = "sa"
+
+
+def _to_xml_map_set_type(map_set_type: MapSetType | str) -> str:
+    """Return the map set type value used by XML bots."""
+    if map_set_type == MapSetType.ROOMS:
+        return _XML_MAP_SET_TYPE_ROOMS
+    return str(map_set_type)
+
+
+def _from_xml_map_set_type(value: str) -> MapSetType | None:
+    """Return the map set type for a value used by XML bots."""
+    if value == _XML_MAP_SET_TYPE_ROOMS:
+        return MapSetType.ROOMS
+    if MapSetType.has_value(value):
+        return MapSetType(value)
+    return None
+
+
+def _get_room_name(room_id: int) -> str:
+    """Return a letter based room name (0 -> A, 25 -> Z, 26 -> AA).
+
+    XML bots don't support room names.
+    """
+    name = ""
+    number = room_id + 1
+    while number > 0:
+        number, remainder = divmod(number - 1, 26)
+        name = chr(ord("A") + remainder) + name
+    return name
+
 
 class GetMapSt(XmlCommandWithMessageHandling):
     """GetMapSt command.
@@ -93,10 +125,7 @@ class GetMapSet(XmlCommandWithMessageHandling):
         self,
         map_set_type: (MapSetType | str) = MapSetType.VIRTUAL_WALLS,
     ) -> None:
-        if isinstance(map_set_type, MapSetType):
-            map_set_type = map_set_type.value
-
-        super().__init__({"tp": map_set_type})
+        super().__init__({"tp": _to_xml_map_set_type(map_set_type)})
 
     @classmethod
     def _find_subsets(cls, maps: list[Element]) -> list[int]:
@@ -110,8 +139,9 @@ class GetMapSet(XmlCommandWithMessageHandling):
     def _handle_xml(cls, event_bus: EventBus, xml: Element) -> HandlingResult:
         """Handle xml message and notify the correct event subscribers.
 
-        Sample message response:
+        Sample message responses:
         b'<ctl ret="ok" tp="vw" msid="1"><m mid="1" p="1" /><m mid="2" p="1" /></ctl>'
+        b'<ctl ret="ok" tp="sa" msid="19"><m mid="0" p="1" /><m mid="1" p="1" /></ctl>'
 
         :return: A message response
         """
@@ -119,18 +149,18 @@ class GetMapSet(XmlCommandWithMessageHandling):
             xml.attrib.get("ret") != "ok"
             or not (msid := xml.attrib.get("msid"))
             or not (area_type := xml.attrib.get("tp"))
-            or not MapSetType.has_value(area_type)
+            or not (map_set_type := _from_xml_map_set_type(area_type))
         ):
             return HandlingResult.analyse()
 
         xml_subsets = xml.findall("m")
         subsets = cls._find_subsets(xml_subsets)
-        event_bus.notify(
-            MapSetEvent(MapSetType(area_type), subsets=subsets, map_id=msid)
-        )
+        # XML bots have only one map, which GetMapSt reports with an empty id.
+        # msid identifies the map set and is only required for PullM.
+        event_bus.notify(MapSetEvent(map_set_type, subsets=subsets, map_id=""))
         args = {
             cls._ARGS_MSID: msid,
-            cls._ARGS_TYPE: area_type,
+            cls._ARGS_TYPE: map_set_type.value,
             cls._ARGS_SUBSETS: subsets,
         }
         return HandlingResult(HandlingState.SUCCESS, args)
@@ -201,17 +231,15 @@ class PullM(XmlCommandWithMessageHandling):
         msid: str | int,
         type: (MapSetType | str) = MapSetType.ROOMS,  # noqa: A002
     ) -> None:
-        if isinstance(type, MapSetType):
-            type = type.value  # noqa: A001
-
-        self._map_type = type
+        xml_map_set_type = _to_xml_map_set_type(type)
+        self._map_type = _from_xml_map_set_type(xml_map_set_type)
         self._map_subset_id = int(mid)
 
         super().__init__(
             {
                 "mid": str(mid),
                 "msid": str(msid),
-                "tp": type,
+                "tp": xml_map_set_type,
                 "seq": "0",
             },
         )
@@ -241,12 +269,18 @@ class PullM(XmlCommandWithMessageHandling):
         """
         result = super()._handle_response(event_bus, response)
         if result.state == HandlingState.SUCCESS and result.args:
+            if self._map_type is None:
+                return HandlingResult.analyse()
+
             coords = result.args[self._ARG_COORDS]
             event_bus.notify(
                 MapSubsetEvent(
                     id=self._map_subset_id,
-                    type=MapSetType(self._map_type),
+                    type=self._map_type,
                     coordinates=coords,
+                    name=_get_room_name(self._map_subset_id)
+                    if self._map_type == MapSetType.ROOMS
+                    else None,
                 )
             )
 
