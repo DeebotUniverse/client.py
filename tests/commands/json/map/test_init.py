@@ -463,6 +463,47 @@ async def test_getMapSetV2_rooms_v2() -> None:
     )
 
 
+async def test_getMapSetV2_rooms_v2_default_names() -> None:
+    """Test rooms without a name get the name of their room type.
+
+    Rooms, which keep the default name of the app, are sent with an empty name
+    (seen on a DEEBOT T80 MAX OMNI).
+    """
+    mid = "199390082"
+    msid = "8"
+    set_type = MapSetType.ROOMS
+    # Rooms 1-3 and 5 have no name and room type 1, 3, 3 and 0; room 4 is "Office"
+    subsets_comp = "KLUv/SD9JQMAZANbWyIxIiwiIiwwMTAyMS0yLTEiXSxbIjIzMzQyMzU2MTQiLCJPZmZpY2UiLCI0Nzg1MDkxMF0VAFVRBIIBI2A4UBkIgWNMwXVgMiAI8AMtA1OAOGAYVWP/JAJ3Uyzukqktcg=="
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "type": set_type,
+                "mid": mid,
+                "msid": msid,
+                "batid": "gheijg",
+                "serial": 1,
+                "index": 1,
+                "subsets": subsets_comp,
+                "infoSize": 99,
+            }
+        )
+    )
+    rooms = [
+        Room("Living Room", 1, ""),
+        Room("Bedroom", 2, ""),
+        Room("Bedroom 2", 3, ""),
+        Room("Office", 4, ""),
+        Room("Room 5", 5, ""),
+    ]
+    events = [firmware_event, RoomsEvent(mid, rooms)]
+
+    await assert_command(
+        GetMapSetV2(mid, set_type),
+        json,
+        events,
+    )
+
+
 async def test_getMapSetV2_rooms_v2_with_extra_fields() -> None:
     """Test newer room subset format with an extra trailing field."""
     mid = "2085019938"
