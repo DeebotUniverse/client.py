@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from deebot_client.events import FirmwareEvent
-from deebot_client.events.station import State, StationEvent
+from deebot_client.events.station import State, StationErrorEvent, StationEvent
 from deebot_client.message import HandlingState
 from deebot_client.messages.json.station_state import OnStationState
 from tests.messages.json import assert_message
@@ -43,14 +43,16 @@ def test_onStationState(
     }
 
     assert_message(
-        OnStationState, data, (FirmwareEvent("1.30.0"), StationEvent(expected))
+        OnStationState,
+        data,
+        (FirmwareEvent("1.30.0"), StationErrorEvent([]), StationEvent(expected)),
     )
 
 
 @pytest.mark.parametrize(
     ("state", "additional_content"),
     [
-        # content missing
+        # content without type/motionState
         (1, {}),
         # type present but motionState missing
         (1, {"type": 2}),
@@ -83,6 +85,63 @@ def test_onStationState_analyse(state: int, additional_content: dict[str, Any]) 
     assert_message(
         OnStationState,
         data,
-        (FirmwareEvent("1.30.0"),),
+        (FirmwareEvent("1.30.0"), StationErrorEvent([])),
         expected_state=HandlingState.ANALYSE_LOGGED,
+    )
+
+
+@pytest.mark.parametrize(
+    ("errors", "expected"),
+    [
+        ([], []),
+        ([314], [314]),
+        ([302, 314], [302, 314]),
+    ],
+)
+def test_onStationState_errors(errors: list[int], expected: list[int]) -> None:
+    data: dict[str, Any] = {
+        "header": {
+            "pri": 1,
+            "tzm": 60,
+            "ts": "1734719921057",
+            "ver": "0.0.1",
+            "fwVer": "1.30.0",
+            "hwVer": "0.1.1",
+            "wkVer": "0.1.54",
+        },
+        "body": {
+            "data": {"content": {"error": errors, "type": 0}, "state": 0},
+            "code": 0,
+            "msg": "ok",
+        },
+    }
+
+    assert_message(
+        OnStationState,
+        data,
+        (
+            FirmwareEvent("1.30.0"),
+            StationErrorEvent(expected),
+            StationEvent(State.IDLE),
+        ),
+    )
+
+
+def test_onStationState_without_content() -> None:
+    """No error event when the station sends no content."""
+    data: dict[str, Any] = {
+        "header": {
+            "pri": 1,
+            "tzm": 60,
+            "ts": "1734719921057",
+            "ver": "0.0.1",
+            "fwVer": "1.30.0",
+            "hwVer": "0.1.1",
+            "wkVer": "0.1.54",
+        },
+        "body": {"data": {"state": 0}, "code": 0, "msg": "ok"},
+    }
+
+    assert_message(
+        OnStationState, data, (FirmwareEvent("1.30.0"), StationEvent(State.IDLE))
     )

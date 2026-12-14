@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from deebot_client.events.station import State, StationEvent
+from deebot_client.events.station import State, StationErrorEvent, StationEvent
 from deebot_client.message import HandlingResult, MessageBodyDataDict
 
 if TYPE_CHECKING:
@@ -27,6 +27,10 @@ class OnStationState(MessageBodyDataDict):
         # "body":{"data":{"content":{"error":[],"type":0},"state":0},"code":0,"msg":"ok"} - Idle
         # "body":{"data":{"content":{"error":[],"type":1,"motionState":1},"state":1},"code":0,"msg":"ok"} - Emptying
         # "body":{"data":{"content":{"error":[],"type":2,"motionState":1},"state":1},"code":0,"msg":"ok"} - Drying mop
+
+        # "body":{"data":{"content":{"error":[302,314],"type":0},"state":0},"code":0,"msg":"ok"} - Idle, dirty water tank removed/full
+        if isinstance(errors := (data.get("content") or {}).get("error"), list):
+            event_bus.notify(StationErrorEvent([int(code) for code in errors]))
 
         if (state := data.get("state")) == 0:
             reported_state = State.IDLE

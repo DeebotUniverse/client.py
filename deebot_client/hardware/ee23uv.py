@@ -106,6 +106,7 @@ from deebot_client.events import (
     ReportStatsEvent,
     RoomsEvent,
     StateEvent,
+    StationErrorEvent,
     StationEvent,
     StatsEvent,
     SweepModeEvent,
@@ -261,6 +262,7 @@ def get_device_info() -> StaticDeviceInfo:
                     ),
                 ),
                 state=CapabilityEvent(StationEvent, [GetStationState()]),
+                error=CapabilityEvent(StationErrorEvent, [GetStationState()]),
             ),
             stats=CapabilityStats(
                 clean=CapabilityEvent(StatsEvent, [GetStats()]),
