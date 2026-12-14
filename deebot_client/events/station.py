@@ -7,7 +7,7 @@ from enum import IntEnum, unique
 
 from .base import Event as _Event
 
-__all__ = ["State", "StationEvent"]
+__all__ = ["State", "StationErrorEvent", "StationEvent"]
 
 
 @unique
@@ -25,3 +25,15 @@ class StationEvent(_Event):
     """Base Station Event representation."""
 
     state: State
+
+
+@dataclass(frozen=True)
+class StationErrorEvent(_Event):
+    """Base station error event representation.
+
+    Contains the error codes currently reported by the station,
+    e.g. 302 (dirty water tank full) or 322 (clean water tank empty).
+    An empty list means the station reports no errors.
+    """
+
+    codes: list[int]

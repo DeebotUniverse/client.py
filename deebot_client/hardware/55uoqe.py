@@ -116,7 +116,7 @@ from deebot_client.events import (
 from deebot_client.events.auto_empty import AutoEmptyEvent
 from deebot_client.events.efficiency_mode import EfficiencyMode, EfficiencyModeEvent
 from deebot_client.events.mop_auto_wash_frequency import MopAutoWashFrequencyEvent
-from deebot_client.events.station import StationEvent
+from deebot_client.events.station import StationErrorEvent, StationEvent
 from deebot_client.events.work_mode import WorkMode, WorkModeEvent
 from deebot_client.models import StaticDeviceInfo
 
@@ -274,6 +274,7 @@ def get_device_info() -> StaticDeviceInfo:
                     ),
                 ),
                 state=CapabilityEvent(StationEvent, [GetStationState()]),
+                error=CapabilityEvent(StationErrorEvent, [GetStationState()]),
             ),
             stats=CapabilityStats(
                 clean=CapabilityEvent(StatsEvent, [GetStats()]),
