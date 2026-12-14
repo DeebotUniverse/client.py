@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from unittest.mock import AsyncMock, Mock
 
+from defusedxml import ElementTree  # type: ignore[import-untyped]
 import pytest
 
+from deebot_client.authentication import Authenticator
 from deebot_client.commands.xml import (
     GetMapM,
     GetMapSet,
@@ -12,6 +15,7 @@ from deebot_client.commands.xml import (
     PullM,
     PullMP,
 )
+from deebot_client.commands.xml.map import _get_room_name
 from deebot_client.events import (
     CachedMapInfoEvent,
     MajorMapEvent,
@@ -19,16 +23,21 @@ from deebot_client.events import (
     MapSetType,
     MapSubsetEvent,
     MinorMapEvent,
+    RoomsEvent,
 )
 from deebot_client.events.map import Map
+from deebot_client.map import MapData
 from deebot_client.message import HandlingResult, HandlingState
+from deebot_client.models import ApiDeviceInfo, Room
 from deebot_client.rs.map import RotationAngle
 from tests.commands.xml import get_request_xml
+from tests.common import block_till_done
 
 from . import assert_command
 
 if TYPE_CHECKING:
     from deebot_client.command import Command
+    from deebot_client.event_bus import EventBus
 
 
 @pytest.mark.parametrize(
@@ -82,12 +91,17 @@ async def test_GetMapSt_error(xml: str) -> None:
             [],
         ),
         (
+            '<ctl ret="ok" tp="sa" msid="1"><m mid="0" p="1" /><m mid="5" p="1" /></ctl>',
+            MapSetType.ROOMS,
+            [0, 5],
+        ),
+        (
             '<ctl ret="ok" tp="mw" msid="1" ><m p="1" /><m mid="3" p="1" /></ctl>',
             MapSetType.NO_MOP_ZONES.value,
             [3],
         ),
     ],
-    ids=["virtual_walls", "rooms", "no_mop"],
+    ids=["virtual_walls", "rooms", "spot_areas", "no_mop"],
 )
 async def test_GetMapSet(
     xml: str, map_type: MapSetType | str, subsets: list[int]
@@ -107,7 +121,7 @@ async def test_GetMapSet(
         MapSetEvent(
             map_type if isinstance(map_type, MapSetType) else MapSetType(map_type),
             subsets=subsets,
-            map_id="1",
+            map_id="",
         ),
         handling_result=HandlingResult(
             HandlingState.SUCCESS,
@@ -180,22 +194,27 @@ async def test_GetMapM_error(xml: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("coordinates", "map_type"),
+    ("coordinates", "map_type", "name"),
     [
-        ("[751,-960,751,-1242,1118,-1242,1118,-960]", MapSetType.ROOMS),
+        ("[751,-960,751,-1242,1118,-1242,1118,-960]", MapSetType.VIRTUAL_WALLS, None),
         (
             "-3000,-4400;-3000,-3650;-2450,-3500;-2450,-2400;-2350,-2300;-2350,-1500;-1750,-1500;-1650,-1600;-1250,-1550;-1250,-2300;-1350,-2300;-1600,-2550;-1500,-2750;-1500,-3850;-1750,-3850;-2100,-4200;-2100,-4450;-2150,-4400;-3000,-4400",
-            MapSetType.VIRTUAL_WALLS.value,
+            MapSetType.ROOMS.value,
+            "B",
         ),
     ],
     ids=["array_data", "string_data"],
 )
-async def test_PullM(coordinates: str, map_type: MapSetType | str) -> None:
+async def test_PullM(
+    coordinates: str, map_type: MapSetType | str, name: str | None
+) -> None:
     json = get_request_xml(f"<ctl ret='ok' m='{coordinates}'/>")
     map_type_enum = (
         map_type if isinstance(map_type, MapSetType) else MapSetType(map_type)
     )
-    expected_event = MapSubsetEvent(id=1, type=map_type_enum, coordinates=coordinates)
+    expected_event = MapSubsetEvent(
+        id=1, type=map_type_enum, coordinates=coordinates, name=name
+    )
     await assert_command(
         PullM(mid=1, msid=2, type=map_type),
         json,
@@ -286,3 +305,93 @@ async def test_GetTrM_error(xml: str) -> None:
         None,
         handling_result=HandlingResult(HandlingState.ANALYSE_LOGGED),
     )
+
+
+async def test_PullM_invalid_type() -> None:
+    json = get_request_xml("<ctl ret='ok' m='[751,-960,751,-1242]'/>")
+    await assert_command(
+        PullM(mid=1, msid=1, type="???"),
+        json,
+        None,
+        handling_result=HandlingResult(HandlingState.ANALYSE_LOGGED),
+    )
+
+
+@pytest.mark.parametrize(
+    ("map_type", "expected"),
+    [
+        (MapSetType.ROOMS, "sa"),
+        (MapSetType.ROOMS.value, "sa"),
+        ("sa", "sa"),
+        (MapSetType.VIRTUAL_WALLS, "vw"),
+        (MapSetType.NO_MOP_ZONES.value, "mw"),
+    ],
+)
+def test_map_set_type_request(map_type: MapSetType | str, expected: str) -> None:
+    assert GetMapSet(map_type)._args == {"tp": expected}
+    assert PullM(mid=1, msid=2, type=map_type)._args == {
+        "mid": "1",
+        "msid": "2",
+        "tp": expected,
+        "seq": "0",
+    }
+
+
+@pytest.mark.parametrize(
+    ("room_id", "expected"),
+    [
+        (0, "A"),
+        (1, "B"),
+        (25, "Z"),
+        (26, "AA"),
+        (51, "AZ"),
+        (52, "BA"),
+        (701, "ZZ"),
+        (702, "AAA"),
+    ],
+)
+def test_get_room_name(room_id: int, expected: str) -> None:
+    assert _get_room_name(room_id) == expected
+
+
+async def test_rooms_event(event_bus: EventBus) -> None:
+    rooms = {0: "0,0;100,0;100,100", 3: "200,200;300,200;300,300"}
+
+    async def post_authenticated(
+        _path: str, json: dict[str, Any], **_kwargs: Any
+    ) -> dict[str, Any]:
+        if json["cmdName"] == GetMapSet.NAME:
+            assert json["payload"] == '<ctl tp="sa" />'
+            subsets = "".join(f'<m mid="{mid}" p="1" />' for mid in rooms)
+            return get_request_xml(f'<ctl ret="ok" tp="sa" msid="19">{subsets}</ctl>')
+
+        assert json["cmdName"] == PullM.NAME
+        mid = int(ElementTree.fromstring(json["payload"]).attrib["mid"])
+        return get_request_xml(f"<ctl ret='ok' m='{rooms[mid]}'/>")
+
+    authenticator = Mock(spec_set=Authenticator)
+    authenticator.post_authenticated = AsyncMock(side_effect=post_authenticated)
+    device_info = ApiDeviceInfo(
+        {
+            "company": "company",
+            "did": "did",
+            "name": "name",
+            "nick": "nick",
+            "resource": "resource",
+            "class": "get_class",
+        }
+    )
+    map_data = MapData(event_bus)
+    on_rooms = AsyncMock()
+    event_bus.subscribe(RoomsEvent, on_rooms)
+
+    await GetMapSet(MapSetType.ROOMS).execute(authenticator, device_info, event_bus)
+    await block_till_done(event_bus)
+
+    on_rooms.assert_awaited_once_with(
+        RoomsEvent(
+            "",
+            [Room("A", 0, rooms[0]), Room("D", 3, rooms[3])],
+        )
+    )
+    map_data.teardown()
