@@ -11,6 +11,7 @@ from deebot_client.commands.json.clean import (
     CleanArea,
     CleanAreaV2,
     CleanV2,
+    FreeCleanV2,
     GetCleanInfoV2,
 )
 from deebot_client.event_bus import EventBus
@@ -150,6 +151,46 @@ async def test_Clean_act(
                 "content": {"type": "freeClean", "value": "2,0"},
             },
         ),
+        (
+            FreeCleanV2(CleanMode.SPOT_AREA, [5, 8]),
+            {
+                "act": "start",
+                "content": {"type": "freeClean", "value": "1,5;1,8"},
+            },
+        ),
+        (
+            FreeCleanV2(CleanMode.SPOT_AREA, [5]),
+            {
+                "act": "start",
+                "content": {"type": "freeClean", "value": "1,5"},
+            },
+        ),
+        (
+            FreeCleanV2(
+                CleanMode.CUSTOM_AREA,
+                [1580.0, -4087.0, 3833.0, -7525.0],
+            ),
+            {
+                "act": "start",
+                "content": {
+                    "type": "freeClean",
+                    "value": "3,null,1580.0,-4087.0,3833.0,-7525.0",
+                },
+            },
+        ),
+        (
+            FreeCleanV2(
+                CleanMode.FREE_CLEAN,
+                ["1,5", "3,null,1580.0,-4087.0,3833.0,-7525.0", "1,8"],
+            ),
+            {
+                "act": "start",
+                "content": {
+                    "type": "freeClean",
+                    "value": "1,5;3,null,1580.0,-4087.0,3833.0,-7525.0;1,8",
+                },
+            },
+        ),
     ],
     ids=[
         "Rooms",
@@ -158,9 +199,31 @@ async def test_Clean_act(
         "Coordinates V2",
         "FreeClean",
         "FreeClean single room 2x",
+        "FreeCleanV2 SPOT_AREA multiple rooms",
+        "FreeCleanV2 SPOT_AREA single room",
+        "FreeCleanV2 CUSTOM_AREA",
+        "FreeCleanV2 FREE_CLEAN",
     ],
 )
 async def test_CleanArea(
-    command: CleanArea | CleanAreaV2, args: dict[str, str]
+    command: CleanArea | CleanAreaV2 | FreeCleanV2, args: dict[str, Any]
 ) -> None:
     await assert_execute_command(command, args)
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        (CleanAction.PAUSE, {"act": "pause", "content": {"type": ""}}),
+        (CleanAction.STOP, {"act": "stop", "content": {"type": ""}}),
+    ],
+)
+def test_FreeCleanV2_action(action: CleanAction, expected: dict[str, Any]) -> None:
+    command = FreeCleanV2(CleanMode.SPOT_AREA, [5])
+
+    assert command._get_args(action) == expected
+
+
+def test_FreeCleanV2_unsupported_mode() -> None:
+    with pytest.raises(ValueError, match="Unsupported clean mode"):
+        FreeCleanV2(CleanMode.AUTO, [5])
