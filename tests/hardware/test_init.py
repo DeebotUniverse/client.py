@@ -17,7 +17,7 @@ from deebot_client.commands.json.border_switch import GetBorderSwitch
 from deebot_client.commands.json.carpet import GetCarpetAutoFanBoost
 from deebot_client.commands.json.charge_state import GetChargeState
 from deebot_client.commands.json.child_lock import GetChildLock
-from deebot_client.commands.json.clean import GetCleanInfo, GetCleanInfoV2
+from deebot_client.commands.json.clean import FreeCleanV2, GetCleanInfo, GetCleanInfoV2
 from deebot_client.commands.json.clean_count import GetCleanCount
 from deebot_client.commands.json.clean_logs import GetCleanLogs
 from deebot_client.commands.json.clean_preference import GetCleanPreference
@@ -279,3 +279,11 @@ async def test_all_models_loaded() -> None:
         assert isinstance(device_info, StaticDeviceInfo), (
             f"Failed to load device info for {module_name}"
         )
+
+
+async def test_t80_uses_free_clean_v2_for_area_cleaning() -> None:
+    """Test that T80 uses the FreeCleanV2 area-cleaning command."""
+    device_info = await hardware.get_static_device_info("9eamof")
+
+    assert device_info is not None
+    assert device_info.capabilities.clean.action.area is FreeCleanV2
