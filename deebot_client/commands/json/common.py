@@ -7,7 +7,7 @@ import time
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson
 
 from deebot_client.command import (
     Command,
@@ -25,13 +25,12 @@ from deebot_client.message import (
     MessageBody,
     MessageBodyDataDict,
 )
-from deebot_client.util import verify_required_class_variables_exists
+from deebot_client.messages.json.common import OnEnableMessage
 
 from .const import CODE
 
 if TYPE_CHECKING:
     from deebot_client.event_bus import EventBus
-    from deebot_client.events import EnableEvent
 
 _LOGGER = get_logger(__name__)
 
@@ -86,7 +85,7 @@ class JsonCommandMqttP2P(JsonCommand, CommandMqttP2P, ABC):
     @classmethod
     def create_from_mqtt(cls, payload: str | bytes | bytearray) -> CommandMqttP2P:
         """Create a command from the mqtt data."""
-        payload_json = orjson.loads(payload)
+        payload_json = meteorjson.loads(payload)
         data = payload_json["body"]["data"]
         return cls._create_from_mqtt(data)
 
@@ -94,7 +93,7 @@ class JsonCommandMqttP2P(JsonCommand, CommandMqttP2P, ABC):
         self, event_bus: EventBus, response_payload: str | bytes | bytearray
     ) -> None:
         """Handle response received over the mqtt channel "p2p"."""
-        response = orjson.loads(response_payload)
+        response = meteorjson.loads(response_payload)
         self._handle_mqtt_p2p(event_bus, response)
 
     @abstractmethod
@@ -122,27 +121,8 @@ class JsonGetCommand(
         return cls._handle_body_data_dict(event_bus, args)
 
 
-class GetEnableCommand(JsonGetCommand, ABC):
+class GetEnableCommand(OnEnableMessage, JsonGetCommand, ABC):
     """Abstract get enable command."""
-
-    _field_name: str = "enable"
-    EVENT_TYPE: type[EnableEvent]
-
-    def __init_subclass__(cls) -> None:
-        verify_required_class_variables_exists(cls, ("EVENT_TYPE",))
-        return super().__init_subclass__()
-
-    @classmethod
-    def _handle_body_data_dict(
-        cls, event_bus: EventBus, data: dict[str, Any]
-    ) -> HandlingResult:
-        """Handle message->body->data and notify the correct event subscribers.
-
-        :return: A message response
-        """
-        event: EnableEvent = cls.EVENT_TYPE(bool(data[cls._field_name]))
-        event_bus.notify(event)
-        return HandlingResult.success()
 
 
 _ENABLE = "enable"

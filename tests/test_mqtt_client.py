@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import datetime
+import datetime as dt
 import logging
 import ssl
 from typing import TYPE_CHECKING, Any
@@ -9,7 +9,7 @@ from unittest.mock import DEFAULT, MagicMock, Mock, patch
 
 from aiomqtt import Client, Message, MqttError as AioMqttError
 from cachetools import TTLCache
-import orjson
+import meteorjson
 import pytest
 
 from deebot_client.commands.json.battery import GetBattery
@@ -34,9 +34,9 @@ async def test_last_message_received_at(
     await asyncio.sleep(4)
 
     # Mock time for assertion
-    expected = datetime.datetime(2023, 1, 1, tzinfo=datetime.UTC)
-    with patch("deebot_client.mqtt_client.datetime", wraps=datetime.datetime) as dt:
-        dt.now.return_value = expected
+    expected = dt.datetime(2023, 1, 1, tzinfo=dt.UTC)
+    with patch("deebot_client.mqtt_client.datetime", wraps=dt.datetime) as mqdt:
+        mqdt.now.return_value = expected
 
         # Simulate message received
         mqtt_client._handle_message(
@@ -97,7 +97,7 @@ async def _publish_p2p(
     *,
     is_request: bool,
 ) -> bytes:
-    data_bytes = orjson.dumps(data)
+    data_bytes = meteorjson.dumps(data)
     if is_request:
         topic = f"iot/p2p/{command_name}/test/test/test/{device_info['did']}/{device_info['class']}/{device_info['resource']}/q/{request_id}/{data_type}"
     else:
