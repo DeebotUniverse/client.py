@@ -199,13 +199,31 @@ async def test_Clean_act(
         "Coordinates V2",
         "FreeClean",
         "FreeClean single room 2x",
-        "FreeCleanV2 SPOT_AREA single room",
         "FreeCleanV2 SPOT_AREA multiple rooms",
+        "FreeCleanV2 SPOT_AREA single room",
         "FreeCleanV2 CUSTOM_AREA",
         "FreeCleanV2 FREE_CLEAN",
     ],
 )
 async def test_CleanArea(
-    command: CleanArea | CleanAreaV2 | FreeCleanV2, args: dict[str, str]
+    command: CleanArea | CleanAreaV2 | FreeCleanV2, args: dict[str, Any]
 ) -> None:
     await assert_execute_command(command, args)
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        (CleanAction.PAUSE, {"act": "pause", "content": {"type": ""}}),
+        (CleanAction.STOP, {"act": "stop", "content": {"type": ""}}),
+    ],
+)
+def test_FreeCleanV2_action(action: CleanAction, expected: dict[str, Any]) -> None:
+    command = FreeCleanV2(CleanMode.SPOT_AREA, [5])
+
+    assert command._get_args(action) == expected
+
+
+def test_FreeCleanV2_unsupported_mode() -> None:
+    with pytest.raises(ValueError, match="Unsupported clean mode"):
+        FreeCleanV2(CleanMode.AUTO, [5])

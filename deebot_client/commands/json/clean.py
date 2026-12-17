@@ -129,6 +129,9 @@ class FreeCleanV2(CleanV2):
             case CleanMode.FREE_CLEAN:
                 clean_type = mode
                 value = ";".join(str(i) for i in area)
+            case _:
+                msg = f"Unsupported clean mode: {mode}"
+                raise ValueError(msg)
         self._additional_content = {
             "type": clean_type.value,
             "value": value,
