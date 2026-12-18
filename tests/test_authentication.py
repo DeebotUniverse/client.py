@@ -277,6 +277,49 @@ def test_config_override_rest_url(
     assert config.auth_code_url == expected_auth_code_url
 
 
+async def test_login2_risk_verification(
+    session: ClientSession, api: _FakeEcovacsApi, alpha_2_country: str
+) -> None:
+    """Login2 completes the email risk-verification flow."""
+    api.responses["login2"] = {
+        "code": "0000",
+        "data": {
+            "loginResult": "HIGH_RISK",
+            "riskTicket": "risk-ticket",
+            "loginRiskScene": "EMAIL",
+        },
+    }
+    api.responses["loginByRiskVerify"] = {
+        "code": "0000",
+        "data": {"uid": "user-id", "accessToken": "access-token"},
+    }
+    authenticator = Authenticator(
+        create_rest_config(
+            session=session,
+            device_id=_DEVICE_ID,
+            alpha_2_country=alpha_2_country,
+            override_rest_url=api.url,
+        ),
+        _ACCOUNT_ID,
+        _PASSWORD_HASH,
+        use_login2=True,
+    )
+    try:
+        with pytest.raises(DeviceVerificationRequiredError):
+            await authenticator.authenticate()
+        await authenticator.request_device_verification_code()
+        credentials = await authenticator.verify_device(" 123456 ")
+    finally:
+        await authenticator.teardown()
+
+    assert credentials.user_id == "user-id"
+    assert api.requests["login2"]
+    assert api.requests["sendEmailVerifyCode"][0].query["verifyType"] == (
+        "EMAIL_LOGIN_RISK_CHECK"
+    )
+    assert api.requests["loginByRiskVerify"][0].query["verifyCode"] == "123456"
+
+
 async def test_login_completes_login_and_sanitizes_response_log(
     api: _FakeEcovacsApi,
     auth: Authenticator,
