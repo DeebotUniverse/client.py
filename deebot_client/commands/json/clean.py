@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from deebot_client.events import StateEvent
+from deebot_client.events.station import State as StationState, StationEvent
 from deebot_client.logging_filter import get_logger
 from deebot_client.message import HandlingResult, MessageBodyDataDict
 from deebot_client.models import ApiDeviceInfo, CleanAction, CleanMode, State
@@ -168,3 +169,33 @@ class GetCleanInfoV2(GetCleanInfo):
     """Get clean info v2 command."""
 
     NAME = "getCleanInfo_V2"
+
+    _STATION_STATES: ClassVar[dict[str, tuple[State, StationState]]] = {
+        "washing": (State.DOCKED, StationState.WASHING_MOP),
+        "drying": (State.DOCKED, StationState.DRYING_MOP),
+        "emptying": (State.DOCKED, StationState.EMPTYING_DUSTBIN),
+        "goEmptying": (State.RETURNING, StationState.IDLE),
+    }
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        """Handle V2 station states before falling back to V1 handling."""
+        state = data.get("state")
+        clean_state = data.get("cleanState")
+        motion_state = (
+            clean_state.get("motionState") if isinstance(clean_state, dict) else None
+        )
+        if (
+            data.get("trigger") != "alert"
+            and isinstance(state, str)
+            and (state != "washing" or motion_state == "working")
+            and (station_state := cls._STATION_STATES.get(state))
+        ):
+            robot_state, station = station_state
+            event_bus.notify(StateEvent(robot_state))
+            event_bus.notify(StationEvent(station))
+            return HandlingResult.success()
+
+        return super()._handle_body_data_dict(event_bus, data)

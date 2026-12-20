@@ -70,7 +70,7 @@ class GetMapSet(JsonCommandWithMessageHandling, MessageBodyDataDict):
 
         :return: A message response
         """
-        if not MapSetType.has_value(data["type"]) or not data.get("subsets"):
+        if not MapSetType.has_value(data["type"]) or "subsets" not in data:
             return HandlingResult.analyse()
 
         return cls._handle_subsets(event_bus, data)
@@ -234,8 +234,13 @@ class GetMapSetV2(GetMapSet):
 
         :return: A message response
         """
-        # subset is based64 7z compressed
-        subsets = meteorjson.loads(decompress_base64_data(data["subsets"]).decode())
+        # subset is based64 7z compressed; empty sets are valid (no rooms/zones)
+        subsets_data = data.get("subsets")
+        subsets = (
+            meteorjson.loads(decompress_base64_data(subsets_data).decode())
+            if subsets_data
+            else []
+        )
         map_id = data["mid"]
 
         match map_type := data["type"]:

@@ -17,6 +17,7 @@ from tests.messages.json import assert_message
         (0, {"type": 0}, State.IDLE),
         (1, {"type": 1, "motionState": 1}, State.EMPTYING_DUSTBIN),
         (1, {"type": 2, "motionState": 1}, State.DRYING_MOP),
+        (1, {"type": 3, "motionState": 1}, State.WASHING_MOP),
     ],
 )
 @pytest.mark.benchmark
