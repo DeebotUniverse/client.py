@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+import math
 from typing import TYPE_CHECKING, Final
 
 from deebot_client.events.map import CachedMapInfoEvent, MapChangedEvent
@@ -81,7 +82,7 @@ class Map:
         )
 
         async def on_map_info(event: MapInfoEvent) -> None:
-            self._map_data.set_map_info(event.info)
+            self._map_data.set_map_info(event.info, map_id=event.map_id)
 
         self._unsubscribers.append(event_bus.subscribe(MapInfoEvent, on_map_info))
 
@@ -181,6 +182,19 @@ class Map:
         _LOGGER.debug("[get_svg_map] Finish")
         return self._last_image
 
+    def get_room_outlines(self, map_id: str) -> dict[int, list[tuple[float, float]]]:
+        """Return available room polygons for the specified map in robot coordinates."""
+        outlines = self._map_data.get_room_outlines(map_id)
+        # Older devices send the polygon in MapSubsetEvent instead of MapInfoEvent.
+        rooms_event = self._event_bus.get_last_event(RoomsEvent)
+        if rooms_event is not None and rooms_event.map_id == map_id:
+            for room in rooms_event.rooms:
+                if room.id not in outlines and (
+                    points := _parse_room_coordinates(room.coordinates)
+                ):
+                    outlines[room.id] = points
+        return outlines
+
     async def teardown(self) -> None:
         """Teardown map."""
         for unsubscribe in self._unsubscribers:
@@ -204,6 +218,7 @@ class MapData:
         self._positions: list[Position] = []
         self._rotation: RotationAngle = RotationAngle.DEG_0
         self._data = MapDataRs()
+        self._map_info_id: str | None = None
         self._room_handling = MapRoomHandling(event_bus, on_change)
 
     @property
@@ -254,10 +269,17 @@ class MapData:
             self._rotation,
         )
 
-    def set_map_info(self, base64_info: str) -> None:
+    def set_map_info(self, base64_info: str, *, map_id: str | None = None) -> None:
         """Set compressed map info (parsing happens in Rust)."""
-        self._data.map_info.set(base64_info)
+        self._data.map_info.set(base64_info, reset=map_id != self._map_info_id)
+        self._map_info_id = map_id
         self._on_change()
+
+    def get_room_outlines(self, map_id: str) -> dict[int, list[tuple[float, float]]]:
+        """Return map info polygons only if they belong to the requested map."""
+        if map_id != self._map_info_id:
+            return {}
+        return self._data.map_info.get_room_outlines()
 
     def set_rotation_angle(self, rotation: RotationAngle) -> None:
         """Set clockwise rotation angle for SVG image."""
@@ -267,6 +289,24 @@ class MapData:
     def teardown(self) -> None:
         """Teardown map data."""
         self._room_handling.teardown()
+
+
+def _parse_room_coordinates(coordinates: str) -> list[tuple[float, float]]:
+    """Parse the semicolon-separated polygon from a legacy room subset."""
+    points: list[tuple[float, float]] = []
+    try:
+        for point in coordinates.split(";"):
+            if not point:
+                continue
+            x, y = point.split(",")
+            points.append((float(x), float(y)))
+    except ValueError:
+        return []
+    if len(points) < 3 or any(
+        not math.isfinite(x) or not math.isfinite(y) for x, y in points
+    ):
+        return []
+    return points
 
 
 class MapRoomHandling:

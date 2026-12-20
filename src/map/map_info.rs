@@ -11,9 +11,11 @@ use std::hash::Hash;
 use svg::node::element::Group;
 
 type MapInfoGenerateResult = Option<(Vec<Box<dyn svg::node::Node>>, ViewBox, OrderSet<CSSClass>)>;
+type RoomOutlines = HashMap<i32, Vec<(f32, f32)>>;
 
 #[derive(Debug, PartialEq)]
 struct MapInfoTypeDataEntry {
+    room_id: Option<i32>,
     points: Vec<Point>,
     close_path: bool,
 }
@@ -116,6 +118,7 @@ impl MapInfo {
                             })
                             .collect();
                         MapInfoTypeDataEntry {
+                            room_id: entry.room_id,
                             points,
                             close_path: entry.close_path,
                         }
@@ -211,17 +214,41 @@ impl MapInfo {
 
 #[pymethods]
 impl MapInfo {
-    fn set(&mut self, base64_data: String) -> PyResult<()> {
+    #[pyo3(signature = (base64_data, reset = false))]
+    fn set(&mut self, base64_data: String, reset: bool) -> PyResult<()> {
         let raw = decompress_base64_data(&base64_data)
             .map_err(|err| PyValueError::new_err(err.to_string()))?;
         let entries: Vec<MapInfoTypeEntry> = serde_json::from_slice(&raw)
             .map_err(|err| PyValueError::new_err(format!("Invalid map info: {err}")))?;
+        if reset {
+            self.data.clear();
+        }
         entries.into_iter().for_each(|MapInfoTypeEntry(t, v)| {
             if !v.is_empty() {
                 self.data.insert(t, v);
             }
         });
         Ok(())
+    }
+
+    /// Return room polygons in the original robot coordinate system.
+    fn get_room_outlines(&self) -> RoomOutlines {
+        self.data
+            .get(&MapInfoType::Room)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let room_id = entry.room_id?;
+                if entry
+                    .points
+                    .iter()
+                    .any(|p| !p.x.is_finite() || !p.y.is_finite())
+                {
+                    return None;
+                }
+                Some((room_id, entry.points.iter().map(|p| (p.x, p.y)).collect()))
+            })
+            .collect()
     }
 }
 
@@ -258,6 +285,7 @@ fn process_map_info_outline_entries(data: &[String]) -> Vec<MapInfoTypeDataEntry
         }
 
         outlines.push(MapInfoTypeDataEntry {
+            room_id: None,
             close_path: false,
             points: path_points,
         });
@@ -280,10 +308,9 @@ fn process_map_info_room_entries(data: &[String]) -> Vec<MapInfoTypeDataEntry> {
     let mut rooms = Vec::with_capacity(filtered_count);
 
     for entry in data.iter().filter(|e| !e.is_empty()) {
-        let poly_points: Vec<Point> = entry
-            .split(';')
-            .filter(|s| !s.is_empty())
-            .skip(1) // skip the area ID
+        let mut parts = entry.split(';').filter(|s| !s.is_empty());
+        let room_id = parts.next().and_then(|id| id.parse::<i32>().ok());
+        let poly_points: Vec<Point> = parts
             .filter_map(parse_coords)
             .map(|(x, y)| Point {
                 x,
@@ -294,6 +321,7 @@ fn process_map_info_room_entries(data: &[String]) -> Vec<MapInfoTypeDataEntry> {
 
         if poly_points.len() >= 3 {
             rooms.push(MapInfoTypeDataEntry {
+                room_id,
                 close_path: true,
                 points: poly_points,
             });
@@ -373,6 +401,46 @@ mod tests {
     }
 
     #[test]
+    fn test_get_room_outlines_uses_room_ids_and_unscaled_coordinates() {
+        let entries = process_map_info_room_entries(&[
+            "7;-100,50;200,50;200,-150;-100,-150".to_string(),
+            "2;300,400;500,400;500,600".to_string(),
+            "bad;0,0;100,0;100,100".to_string(),
+            "9;0,0;100,100".to_string(),
+        ]);
+        let map_info = MapInfo {
+            data: HashMap::from([
+                (MapInfoType::Room, entries),
+                (
+                    MapInfoType::BlockLine,
+                    process_map_info_room_entries(&["99;0,0;1,0;1,1".to_string()]),
+                ),
+            ]),
+        };
+
+        assert_eq!(
+            map_info.get_room_outlines(),
+            HashMap::from([
+                (
+                    7,
+                    vec![
+                        (-100.0, 50.0),
+                        (200.0, 50.0),
+                        (200.0, -150.0),
+                        (-100.0, -150.0),
+                    ],
+                ),
+                (2, vec![(300.0, 400.0), (500.0, 400.0), (500.0, 600.0)]),
+            ]),
+        );
+    }
+
+    #[test]
+    fn test_get_room_outlines_empty() {
+        assert!(MapInfo::new().get_room_outlines().is_empty());
+    }
+
+    #[test]
     fn test_generate_skips_empty_layers_and_entries_without_path() {
         let point = |x, y| Point {
             x,
@@ -386,10 +454,12 @@ mod tests {
                     MapInfoType::Outline,
                     vec![
                         MapInfoTypeDataEntry {
+                            room_id: None,
                             points: vec![point(0.0, 0.0)],
                             close_path: false,
                         },
                         MapInfoTypeDataEntry {
+                            room_id: None,
                             points: vec![point(0.0, 0.0), point(5000.0, 5000.0)],
                             close_path: false,
                         },

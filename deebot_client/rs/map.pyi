@@ -24,8 +24,11 @@ class TracePoints:
 class MapInfo:
     """Map info."""
 
-    def set(self, baset64_data: str) -> None:
-        """Set map info (base64-compressed JSON)."""
+    def set(self, base64_data: str, reset: bool = False) -> None:
+        """Set map info (base64-compressed JSON), optionally resetting previous layers."""
+
+    def get_room_outlines(self) -> dict[int, list[tuple[float, float]]]:
+        """Return room polygons in unscaled robot coordinates."""
 
 class MapData:
     """Map data in rust."""
