@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import lzma
 from typing import TYPE_CHECKING, cast
 from unittest.mock import ANY, AsyncMock, Mock, call, patch
 
 import pytest
 
+from deebot_client.events import RoomsEvent
 from deebot_client.events.map import (
     CachedMapInfoEvent,
     MajorMapEvent,
@@ -22,6 +25,7 @@ from deebot_client.map import (
     Map,
     MapData,
 )
+from deebot_client.models import Room
 from deebot_client.rs.map import PositionType
 from tests import load_data_folder
 
@@ -204,6 +208,74 @@ async def test_empty_maptrace(
         event_bus.notify(MapTraceEvent(0, 0, ""))
         await block_till_done(event_bus)
         cast("Mock", map_obj._map_data.add_trace_points).assert_not_called()
+
+
+def _compress_map_info(raw: bytes) -> str:
+    """Encode the protocol's shortened LZMA header."""
+    compressed = lzma.compress(raw, format=lzma.FORMAT_ALONE)
+    return base64.b64encode(
+        compressed[:5] + len(raw).to_bytes(3, "little") + b"\x00" + compressed[13:]
+    ).decode()
+
+
+async def test_get_room_outlines(
+    execute_mock: AsyncMock,
+    event_bus: EventBus,
+    static_device_info: StaticDeviceInfo,
+) -> None:
+    map_obj = await setup_map(execute_mock, event_bus, static_device_info)
+    assert map_obj.get_room_outlines("map_a") == {}
+
+    event_bus.notify(
+        MapInfoEvent(
+            "map_a",
+            _compress_map_info(b'[["2","7;0,0;100,0;100,100"]]'),
+        )
+    )
+    await block_till_done(event_bus)
+    assert map_obj.get_room_outlines("map_a") == {
+        7: [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0)]
+    }
+    assert map_obj.get_room_outlines("map_b") == {}
+
+    # An outline-only update of the same map preserves the room layer.
+    event_bus.notify(
+        MapInfoEvent("map_a", _compress_map_info(b'[["1","0;0,0;50,50"]]'))
+    )
+    await block_till_done(event_bus)
+    assert 7 in map_obj.get_room_outlines("map_a")
+
+    # A new map with no room layer must not inherit room geometry.
+    event_bus.notify(
+        MapInfoEvent("map_b", _compress_map_info(b'[["1","0;0,0;50,50"]]'))
+    )
+    await block_till_done(event_bus)
+    assert map_obj.get_room_outlines("map_a") == {}
+    assert map_obj.get_room_outlines("map_b") == {}
+
+
+async def test_get_legacy_room_outlines(
+    execute_mock: AsyncMock,
+    event_bus: EventBus,
+    static_device_info: StaticDeviceInfo,
+) -> None:
+    map_obj = await setup_map(execute_mock, event_bus, static_device_info)
+    event_bus.notify(
+        RoomsEvent(
+            "map_a",
+            [
+                Room("Room", 2, "-100,50;100,50;100,-50;-100,-50"),
+                Room("Empty", 4, ""),
+                Room("Invalid", 6, "0,0;1,1;bad"),
+                Room("Non-finite", 8, "0,0;1,1;nan,1"),
+            ],
+        )
+    )
+    await block_till_done(event_bus)
+    assert map_obj.get_room_outlines("map_a") == {
+        2: [(-100.0, 50.0), (100.0, 50.0), (100.0, -50.0), (-100.0, -50.0)]
+    }
+    assert map_obj.get_room_outlines("map_b") == {}
 
 
 def extractor_for_test_get_svg_map(module: ModuleType, filename: str) -> ParameterSet:
