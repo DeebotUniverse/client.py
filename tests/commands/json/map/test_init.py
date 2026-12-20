@@ -648,3 +648,63 @@ async def test_getMapInfoV2_unsupported_version() -> None:
         firmware_event,
         handling_result=HandlingResult(HandlingState.ANALYSE_LOGGED),
     )
+
+
+@pytest.mark.parametrize(
+    "set_type",
+    [MapSetType.ROOMS, MapSetType.VIRTUAL_WALLS, MapSetType.NO_MOP_ZONES],
+)
+async def test_getMapSet_empty(set_type: MapSetType) -> None:
+    mid = "199390082"
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "type": set_type.value,
+                "count": 0,
+                "mid": mid,
+                "msid": "-1",
+                "subsets": [],
+            }
+        )
+    )
+    await assert_command(
+        GetMapSet(mid, set_type),
+        json,
+        (firmware_event, MapSetEvent(set_type, [], mid)),
+        handling_result=HandlingResult(
+            HandlingState.SUCCESS,
+            {"id": mid, "set_id": "-1", "type": set_type, "subsets": []},
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "set_type",
+    [MapSetType.ROOMS, MapSetType.VIRTUAL_WALLS, MapSetType.NO_MOP_ZONES],
+)
+async def test_getMapSetV2_empty(set_type: MapSetType) -> None:
+    mid = "199390082"
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "type": set_type.value,
+                "count": 0,
+                "mid": mid,
+                "msid": "-1",
+                "subsets": "",
+            }
+        )
+    )
+    await assert_command(
+        GetMapSetV2(mid, set_type),
+        json,
+        (firmware_event, MapSetEvent(set_type, [], mid)),
+        handling_result=(
+            HandlingResult(
+                HandlingState.SUCCESS,
+                {"id": mid, "set_id": "-1", "type": set_type, "subsets": []},
+            )
+            if set_type == MapSetType.ROOMS
+            else None
+        ),
+    )

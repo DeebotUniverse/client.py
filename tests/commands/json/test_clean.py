@@ -15,6 +15,7 @@ from deebot_client.commands.json.clean import (
 )
 from deebot_client.event_bus import EventBus
 from deebot_client.events import FirmwareEvent, StateEvent
+from deebot_client.events.station import State as StationState, StationEvent
 from deebot_client.models import ApiDeviceInfo, CleanAction, CleanMode, State
 from tests.helpers import get_request_json, get_success_body
 
@@ -164,3 +165,35 @@ async def test_CleanArea(
     command: CleanArea | CleanAreaV2, args: dict[str, str]
 ) -> None:
     await assert_execute_command(command, args)
+
+
+@pytest.mark.parametrize(
+    ("state", "station_state"),
+    [
+        ("washing", StationState.WASHING_MOP),
+        ("drying", StationState.DRYING_MOP),
+        ("emptying", StationState.EMPTYING_DUSTBIN),
+    ],
+)
+async def test_GetCleanInfoV2_station_states(
+    state: str, station_state: StationState
+) -> None:
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "trigger": "none",
+                "state": state,
+                "cleanState": {
+                    "id": "122",
+                    "router": "plan",
+                    "motionState": "working",
+                    "content": {"subContent": {}},
+                },
+            }
+        )
+    )
+    await assert_command(
+        GetCleanInfoV2(),
+        json,
+        (firmware_event, StateEvent(State.DOCKED), StationEvent(station_state)),
+    )

@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from deebot_client.const import DataType
 from deebot_client.logging_filter import get_logger
+from deebot_client.message import Message
 
 from .json import MESSAGES as JSON_MESSAGES, get_legacy_message
 from .xml import MESSAGES as XML_MESSAGES
 
 if TYPE_CHECKING:
-    from deebot_client.message import Message
     from deebot_client.models import StaticDeviceInfo
 
 _LOGGER = get_logger(__name__)
@@ -37,6 +38,23 @@ def get_message(
 
     if message_type := messages.get(message_name, None):
         return message_type
+
+    # V2 command responses/messages (e.g. getMapSet_V2, onCleanInfo_V2) must use
+    # the V2 command handler instead of falling back to the V1/legacy command.
+    normalized_name = re.sub(
+        "^((on)|(off)|(report))",
+        "get",
+        message_name,
+    )
+    if normalized_name.endswith("_V2"):
+        from deebot_client.commands.json import (  # noqa: PLC0415
+            COMMANDS,
+        )
+
+        if (command := COMMANDS.get(normalized_name, None)) and issubclass(
+            command, Message
+        ):
+            return command
 
     converted_name = message_name
     # T8 series and newer
