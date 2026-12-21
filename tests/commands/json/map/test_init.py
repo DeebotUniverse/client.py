@@ -568,6 +568,48 @@ async def test_getMapSetV2_rooms_v2_with_two_extra_fields() -> None:
     )
 
 
+async def test_getMapSetV2_rooms_v2_with_four_extra_fields() -> None:
+    """Test newer room subset format with four extra trailing fields.
+
+    Format seen on a DEEBOT X12S OmniCyclone EU (sdr8vw) on firmware 1.77.2,
+    which reports 14 fields per room and doesn't support getMapSubSet.
+    Room names and coordinates are synthetic.
+    """
+    mid = "1234567890"
+    msid = "9876543210"
+    set_type = MapSetType.ROOMS
+    subsets_comp = (
+        "KLUv/SDrNQMAsoQPEZA9BoQglAP1g6LkB2yWzJwhrxgiDkJRrocfVEYh5uEW4wzm"
+        "rbs2F94AQ5AkHj6GMuLhRZDwKynUlT2c3LkPAOAJKMwBBITDnsi2KRR260Dhq1hd"
+        "bneEqbw+21AR9EYR11wC"
+    )
+    subsets = [1, 2, 4]
+    rooms_names = ["Kitchen", "Living room", "Bedroom"]
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "type": set_type,
+                "mid": mid,
+                "msid": msid,
+                "batid": "abcdef",
+                "subsets": subsets_comp,
+                "infoSize": 300,
+            }
+        )
+    )
+    rooms = [
+        Room(room_name, subset, "")
+        for subset, room_name in zip(subsets, rooms_names, strict=False)
+    ]
+    events = [firmware_event, RoomsEvent(mid, rooms)]
+
+    await assert_command(
+        GetMapSetV2(mid, set_type),
+        json,
+        events,
+    )
+
+
 async def test_getMapTrace() -> None:
     start = 0
     total = 160
