@@ -105,7 +105,7 @@ _TIMEOUT = ClientTimeout(60)
 class _AuthClient:
     """Ecovacs auth client."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         config: RestConfiguration,
         account_id: str,
@@ -113,10 +113,14 @@ class _AuthClient:
         *,
         on_account_credentials: Callable[[AccountCredentials], None] | None = None,
         use_login2: bool = False,
+        password: str | None = None,
     ) -> None:
+        if use_login2 and password is None:
+            raise ValueError("password is required when use_login2 is enabled")
         self._config = config
         self._account_id = account_id
         self._password_hash = password_hash
+        self._password = password
         self._on_account_credentials = on_account_credentials
         self._use_login2 = use_login2 and config.country != COUNTRY_CHINA
         self._risk_ticket: str | None = None
@@ -182,11 +186,14 @@ class _AuthClient:
 
     async def __login2(self) -> Credentials:
         """Login using the current Ecovacs app's risk-verification flow."""
+        password = self._password
+        if password is None:
+            raise RuntimeError("password is required when login2 is enabled")
         response = await self.__call_v2_api(
             "user/login2",
             {
                 "encryptAccount": await self.__encrypt_account(self._account_id),
-                "encryptPwd": await self.__encrypt_account(self._password_hash),
+                "encryptPwd": await self.__encrypt_account(password),
             },
         )
         data = self.__expect_dict(response, "Invalid login2 response")
@@ -563,7 +570,7 @@ class _AuthClient:
 class Authenticator:
     """Authenticator."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         config: RestConfiguration,
         account_id: str,
@@ -571,6 +578,7 @@ class Authenticator:
         *,
         account_credentials: AccountCredentials | None = None,
         use_login2: bool = False,
+        password: str | None = None,
     ) -> None:
         self._auth_client = _AuthClient(
             config,
@@ -578,6 +586,7 @@ class Authenticator:
             password_hash,
             on_account_credentials=self._set_account_credentials,
             use_login2=use_login2,
+            password=password,
         )
 
         self._lock = asyncio.Lock()

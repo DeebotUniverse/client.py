@@ -278,7 +278,10 @@ def test_config_override_rest_url(
 
 
 async def test_login2_risk_verification(
-    session: ClientSession, api: _FakeEcovacsApi, alpha_2_country: str
+    session: ClientSession,
+    api: _FakeEcovacsApi,
+    alpha_2_country: str,
+    private_key: rsa.RSAPrivateKey,
 ) -> None:
     """Login2 completes the email risk-verification flow."""
     api.responses["login2"] = {
@@ -303,6 +306,7 @@ async def test_login2_risk_verification(
         _ACCOUNT_ID,
         _PASSWORD_HASH,
         use_login2=True,
+        password="plain-password",  # noqa: S106
     )
     try:
         with pytest.raises(DeviceVerificationRequiredError):
@@ -314,6 +318,10 @@ async def test_login2_risk_verification(
 
     assert credentials.user_id == "user-id"
     assert api.requests["login2"]
+    assert (
+        _decrypt_parameter(private_key, api.requests["login2"][0].query, "encryptPwd")
+        == "plain-password"
+    )
     assert api.requests["sendEmailVerifyCode"][0].query["verifyType"] == (
         "EMAIL_LOGIN_RISK_CHECK"
     )
