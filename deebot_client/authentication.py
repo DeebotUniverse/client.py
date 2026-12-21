@@ -40,7 +40,9 @@ _CLIENT_SECRET = "6c319b2a5cd3e66e39159c2e28f2fce9"  # noqa: S105
 _AUTH_CLIENT_KEY = "1520391491841"
 _AUTH_CLIENT_SECRET = "77ef58ce3afbe337da74aa8c5ab963a9"  # noqa: S105
 _PRIVATE_API_PATH_FORMAT = "/v1/private/{country}/{lang}/{deviceId}/{appCode}/{appVersion}/{channel}/{deviceType}/{endpoint}"
+_V2_PATH_FORMAT = "/v2/private/{country}/{lang}/{deviceId}/{appCode}/{appVersion}/{channel}/{deviceType}/{endpoint}"
 _GLOBAL_AUTHCODE_PATH = "/v1/global/auth/getAuthCode"
+_APP_VERSION_LOGIN2 = "3.16.1"
 _PUBLIC_KEY_CONFIG = "PUBLIC.KEY.CONFIG"
 # How long teardown waits for subscribers to store new account credentials.
 _ACCOUNT_CALLBACK_TIMEOUT = 5
@@ -103,18 +105,26 @@ _TIMEOUT = ClientTimeout(60)
 class _AuthClient:
     """Ecovacs auth client."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         config: RestConfiguration,
         account_id: str,
         password_hash: str,
         *,
         on_account_credentials: Callable[[AccountCredentials], None] | None = None,
+        use_login2: bool = False,
+        password: str | None = None,
     ) -> None:
+        if use_login2 and password is None:
+            raise ValueError("password is required when use_login2 is enabled")
         self._config = config
         self._account_id = account_id
         self._password_hash = password_hash
+        self._password = password
         self._on_account_credentials = on_account_credentials
+        self._use_login2 = use_login2 and config.country != COUNTRY_CHINA
+        self._risk_ticket: str | None = None
+        self._risk_verify_id: str | None = None
 
         self._meta: dict[str, str] = {
             **_META,
@@ -126,40 +136,14 @@ class _AuthClient:
     async def login(self) -> Credentials:
         """Login using username and password."""
         _LOGGER.debug("Start login to EcovacsAPI")
+        if self._use_login2:
+            return await self.__login2()
         login_password_resp = await self.__call_login_api(
             self._account_id, self._password_hash
         )
         return await self.__complete_login(
             login_password_resp, "Invalid login response"
         )
-
-    async def request_device_verification_code(self) -> None:
-        """Request a one-time email code to verify the configured device ID."""
-        encrypted_email = await self.__encrypt_account(self._account_id)
-        await self.__call_private_api(
-            "user/sendEmailVerifyCode",
-            {
-                "encryptEmail": encrypted_email,
-                "verifyType": "EMAIL_VERIFY_DEVICE",
-                "supportChar": "N",
-                "isForce": "N",
-            },
-        )
-
-    async def verify_device(self, verification_code: str) -> Credentials:
-        """Verify the configured device ID using a one-time email code."""
-        encrypted_account = await self.__encrypt_account(self._account_id)
-        response = await self.__call_private_api(
-            "user/verifyDevice",
-            {
-                "encryptAccount": encrypted_account,
-                "backUpEmail": "",
-                "verifyCode": verification_code.strip(),
-                "model": _ANDROID_MODEL,
-                "system": _ANDROID_SYSTEM,
-            },
-        )
-        return await self.__complete_login(response, "Invalid verifyDevice response")
 
     async def __complete_login(self, response: Any, error: str) -> Credentials:
         """Complete login using the Ecovacs user credentials of the response."""
@@ -199,6 +183,113 @@ class _AuthClient:
             user_id=user_id,
             expires_at=expires_at,
         )
+
+    async def __login2(self) -> Credentials:
+        """Login using the current Ecovacs app's risk-verification flow."""
+        password = self._password
+        if password is None:
+            raise RuntimeError("password is required when login2 is enabled")
+        response = await self.__call_v2_api(
+            "user/login2",
+            {
+                "encryptAccount": await self.__encrypt_account(self._account_id),
+                "encryptPwd": await self.__encrypt_account(password),
+            },
+        )
+        data = self.__expect_dict(response, "Invalid login2 response")
+        result = data.get("loginResult")
+        if result == "HIGH_RISK" and isinstance(ticket := data.get("riskTicket"), str):
+            self._risk_ticket = ticket
+            self._risk_verify_id = None
+            msg = f"Login verification required ({data.get('loginRiskScene')})"
+            raise DeviceVerificationRequiredError(msg)
+        if result != "SUCCESS":
+            msg = f"Login rejected ({result})"
+            raise InvalidAuthenticationError(msg)
+        return await self.__complete_login(data, "Invalid login2 response")
+
+    async def __call_v2_api(self, endpoint: str, params: dict[str, str | int]) -> Any:
+        """Call a signed v2 authentication API endpoint."""
+        meta = {**self._meta, "appVersion": _APP_VERSION_LOGIN2}
+        url = urljoin(
+            self._config.login_url,
+            _V2_PATH_FORMAT.format(endpoint=endpoint, **meta),
+        )
+        return await self.__do_auth_response(
+            url,
+            self.__sign(
+                {**params, **self.__request_metadata()},
+                meta,
+                _CLIENT_KEY,
+                _CLIENT_SECRET,
+            ),
+        )
+
+    async def request_device_verification_code(self) -> None:
+        """Request the email code for a pending login2 risk check."""
+        if not self._use_login2 or self._risk_ticket is None:
+            await self.__request_device_verification_code()
+            return
+        response = await self.__call_private_api(
+            "user/sendEmailVerifyCode",
+            {
+                "encryptEmail": await self.__encrypt_account(self._account_id),
+                "verifyType": "EMAIL_LOGIN_RISK_CHECK",
+                "supportChar": "N",
+                "isForce": "N",
+            },
+        )
+        data = self.__expect_dict(response, "Invalid risk verification response")
+        if not isinstance(verify_id := data.get("verifyId"), str):
+            raise AuthenticationError("Invalid risk verification response")
+        self._risk_verify_id = verify_id
+
+    async def __request_device_verification_code(self) -> None:
+        encrypted_email = await self.__encrypt_account(self._account_id)
+        await self.__call_private_api(
+            "user/sendEmailVerifyCode",
+            {
+                "encryptEmail": encrypted_email,
+                "verifyType": "EMAIL_VERIFY_DEVICE",
+                "supportChar": "N",
+                "isForce": "N",
+            },
+        )
+
+    async def verify_device(self, verification_code: str) -> Credentials:
+        """Verify the configured device or the pending login2 risk check."""
+        if not self._use_login2 or self._risk_ticket is None:
+            return await self.__verify_device(verification_code)
+        if self._risk_verify_id is None:
+            raise AuthenticationError("Risk verification code was not requested")
+        response = await self.__call_v2_api(
+            "user/loginByRiskVerify",
+            {
+                "riskTicket": self._risk_ticket,
+                "encryptEmail": await self.__encrypt_account(self._account_id),
+                "verifyId": self._risk_verify_id,
+                "verifyCode": verification_code.strip(),
+            },
+        )
+        credentials = await self.__complete_login(
+            response, "Invalid loginByRiskVerify response"
+        )
+        self._risk_ticket = self._risk_verify_id = None
+        return credentials
+
+    async def __verify_device(self, verification_code: str) -> Credentials:
+        encrypted_account = await self.__encrypt_account(self._account_id)
+        response = await self.__call_private_api(
+            "user/verifyDevice",
+            {
+                "encryptAccount": encrypted_account,
+                "backUpEmail": "",
+                "verifyCode": verification_code.strip(),
+                "model": _ANDROID_MODEL,
+                "system": _ANDROID_SYSTEM,
+            },
+        )
+        return await self.__complete_login(response, "Invalid verifyDevice response")
 
     async def __do_auth_response(self, url: str, params: dict[str, Any]) -> Any:
         async with self._config.session.get(
@@ -479,19 +570,23 @@ class _AuthClient:
 class Authenticator:
     """Authenticator."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         config: RestConfiguration,
         account_id: str,
         password_hash: str,
         *,
         account_credentials: AccountCredentials | None = None,
+        use_login2: bool = False,
+        password: str | None = None,
     ) -> None:
         self._auth_client = _AuthClient(
             config,
             account_id,
             password_hash,
             on_account_credentials=self._set_account_credentials,
+            use_login2=use_login2,
+            password=password,
         )
 
         self._lock = asyncio.Lock()
