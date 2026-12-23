@@ -45,6 +45,7 @@ from .play_sound import PlaySound
 from .pos import GetPos
 from .relocation import SetRelocationState
 from .safe_protect import GetSafeProtect, SetSafeProtect
+from .scenario import GetScenarios
 from .stats import GetStats, GetTotalStats
 from .sweep_mode import GetSweepMode, SetSweepMode
 from .true_detect import GetTrueDetect, SetTrueDetect
@@ -99,6 +100,7 @@ __all__ = [
     "GetOta",
     "GetPos",
     "GetSafeProtect",
+    "GetScenarios",
     "GetStats",
     "GetSweepMode",
     "GetTotalStats",
@@ -230,6 +232,8 @@ _COMMANDS: list[type[JsonCommand]] = [
 
     GetSafeProtect,
     SetSafeProtect,
+
+    GetScenarios,
 
     station_action.StationAction,
 

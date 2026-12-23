@@ -42,6 +42,7 @@ from deebot_client.events import (
     ReportStatsEvent,
     RoomsEvent,
     SafeProtectEvent,
+    ScenariosEvent,
     StateEvent,
     StationEvent,
     StatsEvent,
@@ -153,6 +154,7 @@ class CapabilityClean:
     count: CapabilitySet[CleanCountEvent, [int]] | None = None
     log: CapabilityEvent[CleanLogEvent] | None = None
     preference: CapabilitySetEnable[CleanPreferenceEvent] | None = None
+    scenario: CapabilitySet[ScenariosEvent, [str]] | None = None
     work_mode: CapabilitySetTypes[WorkModeEvent, [WorkMode | str], WorkMode] | None = (
         None
     )

@@ -68,6 +68,7 @@ from deebot_client.commands.json.network import GetNetInfo
 from deebot_client.commands.json.ota import GetOta, SetOta
 from deebot_client.commands.json.play_sound import PlaySound
 from deebot_client.commands.json.pos import GetPos
+from deebot_client.commands.json.scenario import CleanScenario, GetScenarios
 from deebot_client.commands.json.stats import GetStats, GetTotalStats
 from deebot_client.commands.json.sweep_mode import GetSweepMode, SetSweepMode
 from deebot_client.commands.json.voice_assistant_state import (
@@ -100,6 +101,7 @@ from deebot_client.events import (
     OtaEvent,
     ReportStatsEvent,
     RoomsEvent,
+    ScenariosEvent,
     StateEvent,
     StationEvent,
     StatsEvent,
@@ -144,6 +146,7 @@ def get_device_info() -> StaticDeviceInfo:
                 ),
                 count=CapabilitySet(CleanCountEvent, [GetCleanCount()], SetCleanCount),
                 log=CapabilityEvent(CleanLogEvent, [GetCleanLogs()]),
+                scenario=CapabilitySet(ScenariosEvent, [GetScenarios()], CleanScenario),
                 work_mode=CapabilitySetTypes(
                     event=WorkModeEvent,
                     get=[GetWorkMode()],
