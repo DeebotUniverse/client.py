@@ -115,6 +115,21 @@ class CleanCountEvent(Event):
 
 
 @dataclass(frozen=True)
+class Scenario:
+    """Scenario representation."""
+
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class ScenariosEvent(Event):
+    """Scenarios event representation."""
+
+    scenarios: list[Scenario]
+
+
+@dataclass(frozen=True)
 class CustomCommandEvent(Event):
     """Custom command event representation."""
 
