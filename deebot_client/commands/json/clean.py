@@ -113,6 +113,29 @@ class CleanAreaV2(CleanV2):
         return args
 
 
+class CleanAreaFreeCleanV2(CleanAreaV2):
+    """Clean area command, sending rooms with the freeClean type.
+
+    Some models (e.g. the DEEBOT X11 OmniCyclone) reject both the V1 clean
+    command (code 20003 "rcp not support") and clean_V2 with the spotArea type
+    (code 20011 "unknown type"). They accept rooms as freeClean, as "1,<room id>"
+    pairs joined by ";", cleaned in the given order.
+    """
+
+    def _get_args(self, action: CleanAction) -> dict[str, Any]:
+        args = super()._get_args(action)
+        content = args["content"]
+        if (
+            action == CleanAction.START
+            and content.get("type") == CleanMode.SPOT_AREA.value
+        ):
+            content["type"] = CleanMode.FREE_CLEAN.value
+            content["value"] = ";".join(
+                f"1,{room}" for room in content["value"].split(",")
+            )
+        return args
+
+
 class GetCleanInfo(JsonCommandWithMessageHandling, MessageBodyDataDict):
     """Get clean info command."""
 

@@ -37,7 +37,7 @@ from deebot_client.commands.json.charge import Charge
 from deebot_client.commands.json.charge_state import GetChargeState
 from deebot_client.commands.json.child_lock import GetChildLock, SetChildLock
 from deebot_client.commands.json.clean import (
-    CleanArea,
+    CleanAreaFreeCleanV2,
     CleanV2,
 )
 from deebot_client.commands.json.clean_count import GetCleanCount, SetCleanCount
@@ -136,7 +136,9 @@ def get_device_info() -> StaticDeviceInfo:
             battery=CapabilityEvent(BatteryEvent, [GetBattery()]),
             charge=CapabilityExecute(Charge),
             clean=CapabilityClean(
-                action=CapabilityCleanAction(command=CleanV2, area=CleanArea),
+                action=CapabilityCleanAction(
+                    command=CleanV2, area=CleanAreaFreeCleanV2
+                ),
                 continuous=CapabilitySetEnable(
                     ContinuousCleaningEvent,
                     [GetContinuousCleaning()],
