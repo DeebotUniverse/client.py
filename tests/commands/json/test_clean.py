@@ -9,6 +9,7 @@ from deebot_client.commands.json import GetCleanInfo
 from deebot_client.commands.json.clean import (
     Clean,
     CleanArea,
+    CleanAreaFreeCleanV2,
     CleanAreaV2,
     CleanV2,
     GetCleanInfoV2,
@@ -150,6 +151,13 @@ async def test_Clean_act(
                 "content": {"type": "freeClean", "value": "2,0"},
             },
         ),
+        (
+            CleanAreaFreeCleanV2(CleanMode.SPOT_AREA, [5, 9, 7]),
+            {
+                "act": "start",
+                "content": {"type": "freeClean", "value": "1,5;1,9;1,7"},
+            },
+        ),
     ],
     ids=[
         "Rooms",
@@ -158,6 +166,7 @@ async def test_Clean_act(
         "Coordinates V2",
         "FreeClean",
         "FreeClean single room 2x",
+        "Rooms V2 freeClean",
     ],
 )
 async def test_CleanArea(
