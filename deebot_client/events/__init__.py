@@ -137,6 +137,7 @@ class LifeSpan(StrEnumWithXml):
     AIR_FRESHENER = "dModule", "DModule"
     BLADE = "blade", "Blade"
     BRUSH = "brush", "Brush"
+    BRUSH_COVER = "brushCover", "BrushCover"
     CLEANING_FLUID = "autoWater_cleaningFluid", "AutoWater_cleaningFluid"
     CLEANING_SOLUTION = "cleaningSolution", "CleaningSolution"
     DUST_BAG = "dustBag", "DustBag"
@@ -153,6 +154,10 @@ class LifeSpan(StrEnumWithXml):
     HUMIDIFY_MAINTENANCE = "wbCare", "WbCare"
     LENS_BRUSH = "lensBrush", "LensBrush"
     MOP_WASHING_TRAY = "mopWashingTray", "mopWashingTray"
+    REPLACEABLE_MOP_WASHING_TRAY = (
+        "replaceableMopWashingTray",
+        "ReplaceableMopWashingTray",
+    )
     ROUND_MOP = "roundMop", "RoundMop"
     SEWAGE_BOX = "sewageBox", "SewageBox"
     SIDE_BRUSH = "sideBrush", "SideBrush"
