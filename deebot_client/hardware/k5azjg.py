@@ -1,4 +1,4 @@
-"""Deebot DEEBOT T50 OMNI Capabilities."""
+"""DEEBOT X12S OmniCyclone Capabilities."""
 
 from __future__ import annotations
 
@@ -26,10 +26,6 @@ from deebot_client.commands import StationAction
 from deebot_client.commands.json import station_action
 from deebot_client.commands.json.auto_empty import GetAutoEmpty, SetAutoEmpty
 from deebot_client.commands.json.battery import GetBattery
-from deebot_client.commands.json.carpet import (
-    GetCarpetAutoFanBoost,
-    SetCarpetAutoFanBoost,
-)
 from deebot_client.commands.json.charge import Charge
 from deebot_client.commands.json.charge_state import GetChargeState
 from deebot_client.commands.json.child_lock import GetChildLock, SetChildLock
@@ -49,28 +45,21 @@ from deebot_client.commands.json.fan_speed import GetFanSpeed, SetFanSpeed
 from deebot_client.commands.json.life_span import GetLifeSpan, ResetLifeSpan
 from deebot_client.commands.json.map import (
     GetCachedMapInfo,
-    GetMajorMap,
     GetMapInfoV2,
     GetMapSetV2,
     GetMapTrace,
-    GetMinorMap,
-    SetMajorMap,
 )
 from deebot_client.commands.json.mop_auto_wash_frequency import (
     GetMopAutoWashFrequency,
     SetMopAutoWashFrequency,
-)
-from deebot_client.commands.json.multimap_state import (
-    GetMultimapState,
-    SetMultimapState,
 )
 from deebot_client.commands.json.network import GetNetInfo
 from deebot_client.commands.json.ota import GetOta, SetOta
 from deebot_client.commands.json.play_sound import PlaySound
 from deebot_client.commands.json.pos import GetPos
 from deebot_client.commands.json.relocation import SetRelocationState
-from deebot_client.commands.json.station_state import GetStationState
 from deebot_client.commands.json.stats import GetStats, GetTotalStats
+from deebot_client.commands.json.sweep_mode import GetSweepMode, SetSweepMode
 from deebot_client.commands.json.true_detect import GetTrueDetect, SetTrueDetect
 from deebot_client.commands.json.voice_assistant_state import (
     GetVoiceAssistantState,
@@ -79,12 +68,12 @@ from deebot_client.commands.json.voice_assistant_state import (
 from deebot_client.commands.json.volume import GetVolume, SetVolume
 from deebot_client.commands.json.water_info import GetWaterInfo, SetWaterInfo
 from deebot_client.commands.json.work_mode import GetWorkMode, SetWorkMode
+from deebot_client.commands.json.work_state import GetWorkState
 from deebot_client.const import DataType
 from deebot_client.events import (
     AvailabilityEvent,
     BatteryEvent,
     CachedMapInfoEvent,
-    CarpetAutoFanBoostEvent,
     ChildLockEvent,
     CleanCountEvent,
     CleanLogEvent,
@@ -95,10 +84,8 @@ from deebot_client.events import (
     FanSpeedLevel,
     LifeSpan,
     LifeSpanEvent,
-    MajorMapEvent,
     MapChangedEvent,
     MapTraceEvent,
-    MultimapStateEvent,
     NetworkInfoEvent,
     OtaEvent,
     PositionsEvent,
@@ -107,6 +94,7 @@ from deebot_client.events import (
     StateEvent,
     StationEvent,
     StatsEvent,
+    SweepModeEvent,
     TotalStatsEvent,
     TrueDetectEvent,
     VoiceAssistantStateEvent,
@@ -198,11 +186,6 @@ def get_device_info() -> StaticDeviceInfo:
                 cached_info=CapabilityEvent(CachedMapInfoEvent, [GetCachedMapInfo()]),
                 changed=CapabilityEvent(MapChangedEvent, []),
                 info=CapabilityExecute(GetMapInfoV2),
-                major=CapabilitySet(MajorMapEvent, [GetMajorMap()], SetMajorMap),
-                minor=CapabilityExecute(GetMinorMap),
-                multi_state=CapabilitySetEnable(
-                    MultimapStateEvent, [GetMultimapState()], SetMultimapState
-                ),
                 position=CapabilityEvent(PositionsEvent, [GetPos()]),
                 relocation=CapabilityExecute(SetRelocationState),
                 rooms=CapabilityEvent(RoomsEvent, [GetCachedMapInfo()]),
@@ -212,11 +195,6 @@ def get_device_info() -> StaticDeviceInfo:
             network=CapabilityEvent(NetworkInfoEvent, [GetNetInfo()]),
             play_sound=CapabilityExecute(PlaySound),
             settings=CapabilitySettings(
-                carpet_auto_fan_boost=CapabilitySetEnable(
-                    CarpetAutoFanBoostEvent,
-                    [GetCarpetAutoFanBoost()],
-                    SetCarpetAutoFanBoost,
-                ),
                 child_lock=CapabilitySetEnable(
                     ChildLockEvent, [GetChildLock()], SetChildLock
                 ),
@@ -228,6 +206,9 @@ def get_device_info() -> StaticDeviceInfo:
                     max=60,
                 ),
                 ota=CapabilitySetEnable(OtaEvent, [GetOta()], SetOta),
+                sweep_mode=CapabilitySetEnable(
+                    SweepModeEvent, [GetSweepMode()], SetSweepMode
+                ),
                 true_detect=CapabilitySetEnable(
                     TrueDetectEvent, [GetTrueDetect()], SetTrueDetect
                 ),
@@ -238,7 +219,7 @@ def get_device_info() -> StaticDeviceInfo:
                 ),
                 volume=CapabilitySet(VolumeEvent, [GetVolume()], SetVolume),
             ),
-            state=CapabilityEvent(StateEvent, [GetChargeState()]),
+            state=CapabilityEvent(StateEvent, [GetChargeState(), GetWorkState()]),
             station=CapabilityStation(
                 action=CapabilityExecuteTypes(
                     station_action.StationAction,
@@ -257,7 +238,7 @@ def get_device_info() -> StaticDeviceInfo:
                         auto_empty.Frequency.SMART,
                     ),
                 ),
-                state=CapabilityEvent(StationEvent, [GetStationState()]),
+                state=CapabilityEvent(StationEvent, [GetWorkState()]),
             ),
             stats=CapabilityStats(
                 clean=CapabilityEvent(StatsEvent, [GetStats()]),

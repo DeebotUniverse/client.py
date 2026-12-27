@@ -568,6 +568,101 @@ async def test_getMapSetV2_rooms_v2_with_two_extra_fields() -> None:
     )
 
 
+async def test_getMapSetV2_rooms_v2_with_three_extra_fields() -> None:
+    """Test newer room subset format with three extra trailing fields.
+
+    Matches the 13-field room format reported by DEEBOT X12S OmniCyclone
+    (k5azjg/tj7mri) on firmware 1.62.14, including non-contiguous room IDs.
+    """
+    mid = "1795967976"
+    msid = "705768451"
+    set_type = MapSetType.ROOMS
+    subsets_comp = (
+        "KLUv/WAnAJ0EANIFFBqQqTmwvXDXSYNXOyf4bbRh/7adCEF+cjeLAUj+Lksk"
+        "iLYKd0HeyUujYIuxDOlH5zisG0tjBGWkaOr+8PKBuijlz826gLoLRVmSdhjU"
+        "xSoVGwCwpYkBwMbBbAjARYypEPNOqwHGWNgtIGphKOZAQvCNiIGJg8AmJvcq"
+        "KwDHEEYSSIPTNa0AXqGoOCkMpcIcAw=="
+    )
+    subsets = [0, 1, 4, 5]
+    rooms_names = [
+        "Bathroom",
+        "Entry",
+        "Living room",
+        "Kitchen",
+    ]
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "type": set_type,
+                "mid": mid,
+                "msid": msid,
+                "batid": "bfbehb",
+                "subsets": subsets_comp,
+                "infoSize": 295,
+            }
+        )
+    )
+    rooms = [
+        Room(room_name, subset, "")
+        for subset, room_name in zip(subsets, rooms_names, strict=False)
+    ]
+    events = [firmware_event, RoomsEvent(mid, rooms)]
+
+    await assert_command(
+        GetMapSetV2(mid, set_type),
+        json,
+        events,
+    )
+
+
+async def test_getMapSetV2_rooms_v2_with_four_extra_fields() -> None:
+    """Test newer room subset format with four extra trailing fields.
+
+    Matches the 14-field room format reported by DEEBOT X12S OmniCyclone
+    (tj7mri/k5azjg) on firmware 1.77.2.
+    """
+    mid = "525547796"
+    msid = "705768452"
+    set_type = MapSetType.ROOMS
+    subsets_comp = (
+        "KLUv/WB7AL0EAPJFFRpwS3UAbtCu0l7/hBGBKQQS1SVEMgaf+fQ/QwwdwwsE"
+        "SUoCuoYjKNZuTSIMNEAPjFh4vrcVH4hQGKIbrGTLz5fnW1c5pedRJ9ajJv9o"
+        "jvea4Pn9WgEZAD9GkAmCARFVlD8tCC5WxsNkchagaAMsgWhrAC7xhmIZpsjg"
+        "YgXXRMFMEAgyGyp3zjYr+ioqf4pFLTlEO5c="
+    )
+    subsets = [0, 1, 2, 3, 4]
+    rooms_names = [
+        "Hallway",
+        "Kitchen",
+        "Study",
+        "Entry",
+        "Living room",
+    ]
+    json, firmware_event = get_request_json(
+        get_success_body(
+            {
+                "type": set_type,
+                "mid": mid,
+                "msid": msid,
+                "batid": "bfbehb",
+                "subsets": subsets_comp,
+                "infoSize": 379,
+            }
+        )
+    )
+    rooms = [
+        Room(room_name, subset, "")
+        for subset, room_name in zip(subsets, rooms_names, strict=False)
+    ]
+    events = [firmware_event, RoomsEvent(mid, rooms)]
+
+    await assert_command(
+        GetMapSetV2(mid, set_type),
+        json,
+        events,
+    )
+
+
 async def test_getMapTrace() -> None:
     start = 0
     total = 160
