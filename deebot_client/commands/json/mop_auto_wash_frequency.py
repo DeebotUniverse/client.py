@@ -28,7 +28,9 @@ class GetMopAutoWashFrequency(JsonGetCommand):
 
         :return: A message response
         """
-        event_bus.notify(MopAutoWashFrequencyEvent(int(data["interval"])))
+        if (interval := data.get("interval")) is not None:
+            event_bus.notify(MopAutoWashFrequencyEvent(int(interval)))
+
         return HandlingResult.success()
 
 
@@ -37,7 +39,8 @@ class SetMopAutoWashFrequency(JsonSetCommand):
 
     NAME = "setWashInfo"
     get_command = GetMopAutoWashFrequency
-    _mqtt_params = MappingProxyType({"interval": InitParam(int)})
+    # The app omits the interval when it changes another wash setting
+    _mqtt_params = MappingProxyType({"interval": InitParam(int, optional=True)})
 
-    def __init__(self, interval: int) -> None:
-        super().__init__({"interval": interval})
+    def __init__(self, interval: int | None = None) -> None:
+        super().__init__({} if interval is None else {"interval": interval})
