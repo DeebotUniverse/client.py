@@ -223,6 +223,22 @@ from . import assert_command, assert_execute_command
             ),
             (LifeSpanEvent(LifeSpan.HEAVY_DUTY_CLEANING_SOLUTION, 100.0, 100),),
         ),
+        (
+            GetLifeSpan({LifeSpan.BRUSH_COVER}),
+            get_request_json(
+                get_success_body([{"type": "brushCover", "left": 3600, "total": 3600}])
+            ),
+            (LifeSpanEvent(LifeSpan.BRUSH_COVER, 100.0, 3600),),
+        ),
+        (
+            GetLifeSpan({LifeSpan.REPLACEABLE_MOP_WASHING_TRAY}),
+            get_request_json(
+                get_success_body(
+                    [{"type": "replaceableMopWashingTray", "left": 100, "total": 100}]
+                )
+            ),
+            (LifeSpanEvent(LifeSpan.REPLACEABLE_MOP_WASHING_TRAY, 100.0, 100),),
+        ),
     ],
 )
 async def test_GetLifeSpan(
