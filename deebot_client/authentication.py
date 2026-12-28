@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
 from aiohttp import ClientResponseError, ClientSession, ClientTimeout, hdrs
-import orjson
+import meteorjson
 
 from .const import COUNTRY_CHINA, PATH_API_USERS_USER, REALM
 from .exceptions import (
@@ -299,8 +299,8 @@ class _AuthClient:
     def __load_public_key(config_value: str) -> PublicKey:
         """Load the public key (RSA or EC) from the configuration value."""
         try:
-            encoded_key = orjson.loads(config_value)["publicKey"]
-        except (KeyError, TypeError, orjson.JSONDecodeError) as ex:
+            encoded_key = meteorjson.loads(config_value)["publicKey"]
+        except (KeyError, TypeError, meteorjson.JSONDecodeError) as ex:
             raise AuthenticationError("Invalid Ecovacs public key") from ex
         if not isinstance(encoded_key, str):
             raise AuthenticationError("Invalid Ecovacs public key")

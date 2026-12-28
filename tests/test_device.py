@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, patch
 
-import orjson
+import meteorjson
 import pytest
 from testfixtures import LogCapture
 
@@ -48,7 +48,7 @@ def json_battery_message_payload(expected_version: str | None = "1.8.2") -> str:
         "header": header,
         "body": {"data": {"value": 100, "isLow": 0}},
     }
-    return orjson.dumps(data).decode("utf-8")
+    return meteorjson.dumps(data).decode("utf-8")
 
 
 def xml_battery_message_payload() -> str:
@@ -408,7 +408,7 @@ async def test_message_requested_commands(
             },
             "body": {"data": {"mid": "199390082", "type": set_type.value}},
         }
-        message_payload = orjson.dumps(message_data).decode("utf-8")
+        message_payload = meteorjson.dumps(message_data).decode("utf-8")
         with LogCapture() as log:
             sub_info.callback("onMapSet_V2", message_payload)
             await asyncio.sleep(0)  # let tasks be processed

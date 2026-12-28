@@ -12,7 +12,7 @@ from aiohttp import ClientSession, hdrs, web
 from aiohttp.test_utils import TestServer
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
-import orjson
+import meteorjson
 import pytest
 
 from deebot_client.authentication import Authenticator, create_rest_config
@@ -80,7 +80,7 @@ class _FakeEcovacsApi:
             _RecordedRequest(
                 path=request.path,
                 query=dict(request.query),
-                json=orjson.loads(await request.read())
+                json=meteorjson.loads(await request.read())
                 if request.can_read_body
                 else None,
             )
@@ -88,7 +88,7 @@ class _FakeEcovacsApi:
 
         if endpoint not in self.responses:
             raise web.HTTPNotFound
-        body = orjson.dumps(self.responses[endpoint])
+        body = meteorjson.dumps(self.responses[endpoint])
 
         if request.method == hdrs.METH_POST:
             return web.Response(body=body, content_type="application/json")
@@ -110,7 +110,7 @@ def _public_key_config(
             serialization.PublicFormat.SubjectPublicKeyInfo,
         )
     ).decode()
-    return orjson.dumps({"publicKey": encoded_key}).decode()
+    return meteorjson.dumps({"publicKey": encoded_key}).decode()
 
 
 def _successful_responses(private_key: rsa.RSAPrivateKey) -> dict[str, Any]:

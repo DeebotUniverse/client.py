@@ -7,7 +7,7 @@ import datetime as dt
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, Mock
 
-import orjson
+import meteorjson
 
 from deebot_client.event_bus import EventBus
 from deebot_client.mqtt_client import MqttClient, SubscriberInfo
@@ -28,7 +28,7 @@ async def verify_subscribe(
     expected_called: bool,
 ) -> None:
     command = "test"
-    data = orjson.dumps({"test": str(dt.datetime.now(tz=dt.UTC))})
+    data = meteorjson.dumps({"test": str(dt.datetime.now(tz=dt.UTC))})
     api = device_info.api
     topic = f"iot/atr/{command}/{api['did']}/{api['class']}/{api['resource']}/j"
     await test_client.publish(topic, data)
