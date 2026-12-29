@@ -16,9 +16,11 @@ class SanitizeFilter(Filter):
         "email",
         "login",
         "mobile",
+        "risk",
         "token",
         "uid",
         "user",
+        "verifyid",
     )
 
     def filter(self, record: LogRecord) -> bool:
