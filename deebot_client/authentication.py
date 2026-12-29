@@ -198,7 +198,10 @@ class _AuthClient:
         )
         data = self.__expect_dict(response, "Invalid login2 response")
         result = data.get("loginResult")
-        if result == "HIGH_RISK" and isinstance(ticket := data.get("riskTicket"), str):
+        if result == "HIGH_RISK":
+            ticket = data.get("riskTicket")
+            if not isinstance(ticket, str) or not ticket:
+                raise AuthenticationError("Invalid login2 risk verification response")
             self._risk_ticket = ticket
             self._risk_verify_id = None
             msg = f"Login verification required ({data.get('loginRiskScene')})"
