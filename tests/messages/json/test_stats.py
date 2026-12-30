@@ -10,7 +10,8 @@ from deebot_client.events import (
     ReportStatsEvent,
     StatsEvent,
 )
-from deebot_client.messages.json import OnStats, ReportStats
+from deebot_client.message import HandlingState
+from deebot_client.messages.json import OnLastTimeStats, OnStats, ReportStats
 from tests.messages.json import assert_message
 
 
@@ -135,3 +136,56 @@ def test_onStats(data: dict[str, Any], expected: StatsEvent) -> None:
     }
 
     assert_message(OnStats, data, (FirmwareEvent("1.8.2"), expected))
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (
+            {
+                "cid": "391593403",
+                "type": "spotArea",
+                "stop": 1,
+                "area": 24,
+                "time": 1736,
+                "start": "1662015610",
+                "content": "0,4",
+                "stopReason": 2,
+            },
+            ReportStatsEvent(
+                24,
+                1736,
+                "spotArea",
+                "391593403",
+                CleanJobStatus.MANUALLY_STOPPED,
+                [0, 4],
+            ),
+        ),
+        # npwtuz (fw 1.23.0), manual stop: no stopReason is sent
+        (
+            {"area": 1, "start": "1798317613", "time": 0, "type": "freeClean"},
+            ReportStatsEvent(
+                1, 0, "freeClean", "1798317613", CleanJobStatus.FINISHED, []
+            ),
+        ),
+        ({"cid": "1897815235", "type": "spotArea", "stop": 0}, None),
+    ],
+)
+def test_onLastTimeStats(
+    data: dict[str, Any], expected: ReportStatsEvent | None
+) -> None:
+    data = {"header": {"fwVer": "1.8.2"}, "body": {"data": data}}
+    events = (FirmwareEvent("1.8.2"), expected) if expected else FirmwareEvent("1.8.2")
+
+    assert_message(OnLastTimeStats, data, events)
+
+
+def test_onLastTimeStats_without_id() -> None:
+    data = {"header": {"fwVer": "1.8.2"}, "body": {"data": {"area": 1}}}
+
+    assert_message(
+        OnLastTimeStats,
+        data,
+        FirmwareEvent("1.8.2"),
+        expected_state=HandlingState.ANALYSE_LOGGED,
+    )
