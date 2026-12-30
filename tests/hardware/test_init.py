@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -9,9 +10,10 @@ from unittest import mock
 import pytest
 
 from deebot_client import hardware
-from deebot_client.commands.json import GetCutDirection
+from deebot_client.commands import StationAction
+from deebot_client.commands.json import GetCutDirection, station_action
 from deebot_client.commands.json.advanced_mode import GetAdvancedMode
-from deebot_client.commands.json.auto_empty import GetAutoEmpty
+from deebot_client.commands.json.auto_empty import GetAutoEmpty, SetAutoEmpty
 from deebot_client.commands.json.battery import GetBattery
 from deebot_client.commands.json.border_switch import GetBorderSwitch
 from deebot_client.commands.json.carpet import GetCarpetAutoFanBoost
@@ -30,6 +32,9 @@ from deebot_client.commands.json.error import GetError
 from deebot_client.commands.json.fan_speed import GetFanSpeed
 from deebot_client.commands.json.life_span import GetLifeSpan
 from deebot_client.commands.json.map import GetCachedMapInfo, GetMajorMap, GetMapTrace
+from deebot_client.commands.json.mop_auto_wash_frequency import (
+    GetMopAutoWashFrequency,
+)
 from deebot_client.commands.json.moveup_warning import GetMoveUpWarning
 from deebot_client.commands.json.multimap_state import GetMultimapState
 from deebot_client.commands.json.network import GetNetInfo
@@ -42,6 +47,7 @@ from deebot_client.commands.json.true_detect import GetTrueDetect
 from deebot_client.commands.json.voice_assistant_state import GetVoiceAssistantState
 from deebot_client.commands.json.volume import GetVolume
 from deebot_client.commands.json.water_info import GetWaterInfo
+from deebot_client.commands.json.work_mode import GetWorkMode
 from deebot_client.events import (
     AdvancedModeEvent,
     AutoEmptyEvent,
@@ -73,6 +79,8 @@ from deebot_client.events import (
     TrueDetectEvent,
     VoiceAssistantStateEvent,
     VolumeEvent,
+    WorkModeEvent,
+    auto_empty,
 )
 from deebot_client.events.efficiency_mode import EfficiencyModeEvent
 from deebot_client.events.fan_speed import FanSpeedEvent
@@ -83,6 +91,7 @@ from deebot_client.events.map import (
     MapTraceEvent,
     PositionsEvent,
 )
+from deebot_client.events.mop_auto_wash_frequency import MopAutoWashFrequencyEvent
 from deebot_client.events.network import NetworkInfoEvent
 from deebot_client.events.water_info import MopAttachedEvent, WaterAmountEvent
 from deebot_client.hardware.r8ead0 import get_device_info as get_r8ead0_info
@@ -246,8 +255,47 @@ async def test_get_static_device_info(
                 WaterAmountEvent: [GetWaterInfo()],
             },
         ),
+        (
+            "z4lvk7",
+            {
+                AdvancedModeEvent: [GetAdvancedMode()],
+                AutoEmptyEvent: [GetAutoEmpty()],
+                AvailabilityEvent: [GetBattery(is_available_check=True)],
+                BatteryEvent: [GetBattery()],
+                CachedMapInfoEvent: [GetCachedMapInfo()],
+                CarpetAutoFanBoostEvent: [GetCarpetAutoFanBoost()],
+                CleanCountEvent: [GetCleanCount()],
+                CleanLogEvent: [GetCleanLogs()],
+                CleanPreferenceEvent: [GetCleanPreference()],
+                ContinuousCleaningEvent: [GetContinuousCleaning()],
+                CustomCommandEvent: [],
+                ErrorEvent: [GetError()],
+                FanSpeedEvent: [GetFanSpeed()],
+                LifeSpanEvent: [
+                    GetLifeSpan([LifeSpan.BRUSH, LifeSpan.FILTER, LifeSpan.SIDE_BRUSH])
+                ],
+                MajorMapEvent: [GetMajorMap()],
+                MapChangedEvent: [],
+                MapTraceEvent: [GetMapTrace()],
+                MopAttachedEvent: [GetWaterInfo()],
+                MopAutoWashFrequencyEvent: [GetMopAutoWashFrequency()],
+                MultimapStateEvent: [GetMultimapState()],
+                NetworkInfoEvent: [GetNetInfo()],
+                PositionsEvent: [GetPos()],
+                ReportStatsEvent: [],
+                RoomsEvent: [GetCachedMapInfo()],
+                StateEvent: [GetChargeState(), GetCleanInfo()],
+                StationEvent: [GetStationState()],
+                StatsEvent: [GetStats()],
+                TotalStatsEvent: [GetTotalStats()],
+                TrueDetectEvent: [GetTrueDetect()],
+                VolumeEvent: [GetVolume()],
+                WaterAmountEvent: [GetWaterInfo()],
+                WorkModeEvent: [GetWorkMode()],
+            },
+        ),
     ],
-    ids=["5xu9h3", "itk04l", "yna5xi", "p95mgv"],
+    ids=["5xu9h3", "itk04l", "yna5xi", "p95mgv", "z4lvk7"],
 )
 async def test_capabilities_event_extraction(
     class_: str, expected: dict[type[Event], list[Command]]
@@ -260,6 +308,56 @@ async def test_capabilities_event_extraction(
         assert capabilities.get_refresh_commands(event) == expected_commands, (
             f"Refresh commands doesn't match for {event}"
         )
+
+
+async def test_z4lvk7_station_does_not_affect_shared_aliases() -> None:
+    """Test that z4lvk7 keeps p1jij8 parity and isolates station support from aliases."""
+    z4lvk7_info = await hardware.get_static_device_info("z4lvk7")
+    p1jij8_info = await hardware.get_static_device_info("p1jij8")
+
+    assert z4lvk7_info is not None
+    assert p1jij8_info is not None
+
+    station = z4lvk7_info.capabilities.station
+    assert station is not None
+    assert station.action.execute is station_action.StationAction
+    assert station.action.types == (StationAction.EMPTY_DUSTBIN,)
+    assert station.auto_empty.event is AutoEmptyEvent
+    assert station.auto_empty.get == [GetAutoEmpty()]
+    assert station.auto_empty.set is SetAutoEmpty
+    assert station.auto_empty.types == (
+        auto_empty.Frequency.AUTO,
+        auto_empty.Frequency.SMART,
+    )
+    assert station.state.event is StationEvent
+    assert station.state.get == [GetStationState()]
+
+    assert z4lvk7_info == replace(
+        p1jij8_info,
+        capabilities=replace(p1jij8_info.capabilities, station=station),
+    )
+
+    assert p1jij8_info.capabilities.station is None
+    for alias in (
+        "4jd37g",
+        "4vhygi",
+        "822x8d",
+        "85nbtp",
+        "9ku8nu",
+        "lr4qcs",
+        "lx3j7m",
+        "m4xnd8",
+        "paeygf",
+        "py3qif",
+        "qdajz8",
+        "yi396x",
+        "yqzyt5",
+        "zwkcqc",
+    ):
+        alias_info = await hardware.get_static_device_info(alias)
+        assert alias_info is not None
+        assert alias_info.capabilities.station is None
+        assert alias_info == p1jij8_info
 
 
 async def test_all_models_loaded() -> None:
