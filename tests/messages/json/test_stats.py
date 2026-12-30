@@ -161,7 +161,7 @@ def test_onStats(data: dict[str, Any], expected: StatsEvent) -> None:
                 [0, 4],
             ),
         ),
-        # Payload captured on npwtuz (fw 1.23.0)
+        # npwtuz (fw 1.23.0), manual stop: no stopReason is sent
         (
             {"area": 1, "start": "1798317613", "time": 0, "type": "freeClean"},
             ReportStatsEvent(

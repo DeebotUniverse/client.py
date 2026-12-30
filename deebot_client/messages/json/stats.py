@@ -76,7 +76,7 @@ class OnLastTimeStats(MessageBodyDataDict):
                 cleaning_id=str(cleaning_id),
                 status=status,
                 content=[
-                    int(float(x)) for x in data.get("content", "").split(",") if x
+                    int(float(x)) for x in (data.get("content") or "").split(",") if x
                 ],
             )
         )
