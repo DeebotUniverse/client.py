@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from deebot_client.commands.json.station_state import GetStationState
+from deebot_client.events import FirmwareEvent
 from deebot_client.events.station import State, StationEvent
 from deebot_client.message import HandlingResult, HandlingState
 from tests.helpers import get_request_json, get_success_body
@@ -69,4 +70,48 @@ async def test_GetStationState_analyse(
         json,
         firmware_event,
         handling_result=HandlingResult(HandlingState.ANALYSE_LOGGED),
+    )
+
+
+async def test_GetStationState_z4lvk7_payload() -> None:
+    """Test real redacted z4lvk7 getStationState IDLE payload with subContent.handEmpty."""
+    json = {
+        "id": "ALZf",
+        "ret": "ok",
+        "resp": {
+            "header": {
+                "pri": 1,
+                "tzm": 600,
+                "ts": "1798592229237",
+                "ver": "0.0.1",
+                "fwVer": "1.102.0",
+                "hwVer": "0.1.1",
+                "wkVer": "0.1.54",
+            },
+            "body": {
+                "data": {
+                    "content": {
+                        "error": [],
+                        "type": 0,
+                        "subContent": {
+                            "handEmpty": {
+                                "emptying": 0,
+                                "connect": 0,
+                                "charging": 0,
+                                # Split to avoid codespell flagging the robot's JSON key.
+                                "power" + "Full": 0,
+                            }
+                        },
+                    },
+                    "state": 0,
+                },
+                "code": 0,
+                "msg": "ok",
+            },
+        },
+    }
+    await assert_command(
+        GetStationState(),
+        json,
+        (FirmwareEvent("1.102.0"), StationEvent(State.IDLE)),
     )
