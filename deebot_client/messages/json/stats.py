@@ -42,6 +42,47 @@ class ReportStats(MessageBodyDataDict):
         return HandlingResult.success()
 
 
+class OnLastTimeStats(MessageBodyDataDict):
+    """Last time stats message, sent by some newer models when a job is over."""
+
+    NAME = "onLastTimeStats"
+
+    @classmethod
+    def _handle_body_data_dict(
+        cls, event_bus: EventBus, data: dict[str, Any]
+    ) -> HandlingResult:
+        """Handle message->body->data and notify the correct event subscribers.
+
+        Depending on the model, "stop", "stopReason", "cid" and "content" can be missing.
+
+        :return: A message response
+        """
+        if data.get("stop") == 0:
+            # Job still running
+            return HandlingResult.success()
+
+        if not (cleaning_id := data.get("cid") or data.get("start")):
+            return HandlingResult.analyse()
+
+        status = CleanJobStatus.FINISHED
+        if (reason := data.get("stopReason")) is not None:
+            status = CleanJobStatus(int(reason))
+
+        event_bus.notify(
+            ReportStatsEvent(
+                area=data.get("area"),
+                time=data.get("time"),
+                type=data.get("type"),
+                cleaning_id=str(cleaning_id),
+                status=status,
+                content=[
+                    int(float(x)) for x in data.get("content", "").split(",") if x
+                ],
+            )
+        )
+        return HandlingResult.success()
+
+
 class OnStats(MessageBodyDataDict):
     """Get stats command."""
 
